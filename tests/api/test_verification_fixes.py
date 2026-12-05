@@ -244,8 +244,10 @@ def test_uploaded_dataset_feeds_reports_and_evidence():
     assert client.get("/api/evidence", params={"dataset": "uploaded"}).status_code == 200
 
 
-def test_readiness_reports_unavailable_repository(monkeypatch):
-    monkeypatch.setenv("CHAOSHIRE_DB_PATH", "/proc/chaoshire-readonly/nope.db")
+def test_readiness_reports_unavailable_repository(monkeypatch, tmp_path):
+    blocker = tmp_path / "not-a-directory"
+    blocker.write_text("occupied", encoding="utf-8")
+    monkeypatch.setenv("CHAOSHIRE_DB_PATH", str(blocker / "nope.db"))
     response = client.get("/api/ready")
     assert response.status_code == 503
     assert response.json()["detail"] == "Audit repository is unavailable."

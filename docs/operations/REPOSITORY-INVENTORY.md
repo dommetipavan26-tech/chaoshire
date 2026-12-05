@@ -10,7 +10,7 @@ Regenerate from the repository root with:
 python scripts/check_repository.py --require-node --inventory docs/operations/REPOSITORY-INVENTORY.md
 ```
 
-Files checked: **155**.
+Files checked: **161**.
 
 ## Application
 
@@ -21,7 +21,7 @@ Files checked: **155**.
 | `chaoshire/adapters.py` | Pluggable model and decision-source adapter contracts. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `chaoshire/agent.py` | Deterministic, evidence-grounded fairness review. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `chaoshire/app.py` | FastAPI route layer for ChaosHire. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
-| `chaoshire/audit_access.py` | Per-audit access tokens for published audits: issue, hash, and verify (digest-only storage). | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
+| `chaoshire/audit_access.py` | Per-audit access tokens for published audit records. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `chaoshire/build_info.py` | Single source of truth for the build facts the landing page and README quote. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `chaoshire/chaos.py` | Reusable controlled-experiment framework for hiring-model chaos tests. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `chaoshire/cli.py` | Command-line tools for CI/CD fairness gates and report generation. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
@@ -65,6 +65,7 @@ Files checked: **155**.
 |---|---|---|---|
 | `constraints/requirements-py311.txt` | Dependency manifest: py311 | UTF-8/nonempty; limited secret-signature scan; requirement syntax/includes | PASS |
 | `constraints/requirements-py312.txt` | Dependency manifest: py312 | UTF-8/nonempty; limited secret-signature scan; requirement syntax/includes | PASS |
+| `constraints/requirements-py313.txt` | Dependency manifest: py313 | UTF-8/nonempty; limited secret-signature scan; requirement syntax/includes | PASS |
 
 ## Documentation: engineering
 
@@ -92,7 +93,7 @@ Files checked: **155**.
 | `docs/operations/PERSISTENCE.md` | Audit-history persistence and privacy | UTF-8/nonempty; limited secret-signature scan; relative Markdown links/headings | PASS |
 | `docs/operations/RELEASE-CHECKLIST.md` | Release checklist | UTF-8/nonempty; limited secret-signature scan; relative Markdown links/headings | PASS |
 | `docs/operations/REPOSITORY-AUDIT.md` | Repository audit and completed updates — 1 October 2026 | UTF-8/nonempty; limited secret-signature scan; relative Markdown links/headings | PASS |
-| `docs/operations/REPOSITORY-INVENTORY.md` | Repository file inventory | UTF-8/nonempty; limited secret-signature scan; relative Markdown links/headings | PASS |
+| `docs/operations/REPOSITORY-INVENTORY.md` | Repository file inventory | UTF-8/nonempty; limited secret-signature scan; relative Markdown links/headings | PASS |
 | `docs/operations/REPOSITORY-UPDATES-2026-10-11.md` | Repository follow-up — 11 October 2026 | UTF-8/nonempty; limited secret-signature scan; relative Markdown links/headings | PASS |
 | `docs/operations/REPOSITORY-VERIFICATION-2026-10-27.md` | Repository verification and update plan — 27 October 2026 | UTF-8/nonempty; limited secret-signature scan; relative Markdown links/headings | PASS |
 | `docs/operations/WEBSITE-READINESS.md` | Website readiness and page-speed check | UTF-8/nonempty; limited secret-signature scan; relative Markdown links/headings | PASS |
@@ -178,6 +179,7 @@ Files checked: **155**.
 |---|---|---|---|
 | `tests/api/test_api.py` | Public API contract tests. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/api/test_appeals_redaction.py` | `GET /api/appeals` serves redacted copies, never the raw queue. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
+| `tests/api/test_audit_access.py` | Per-audit access control for published audit records. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/api/test_configurable_upload.py` | Tests for configurable bring-your-own-model audits. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/api/test_private_mode.py` | Opt-in single-operator protection for shared applicant-related data. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/api/test_request_safety.py` | Regression tests for request/evidence edge cases found in the repository audit. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
@@ -193,6 +195,7 @@ Files checked: **155**.
 | `tests/browser/conftest.py` | The real-browser suite uses the app&#x27;s default demo configuration. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/browser/test_landing.py` | Real-browser checks for the recruiter landing experience. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/browser/test_layout.py` | Every tab must fit both the viewport and its cards at phone and desktop widths. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
+| `tests/browser/test_live_site_diagnostics.py` | Unit checks for actionable live-browser timeout diagnostics. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 
 ## Tests: core
 
@@ -204,6 +207,7 @@ Files checked: **155**.
 | `tests/core/test_dataset_integrity.py` | Fail-closed Adult input verification, bounded downloads, and atomic cache writes. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/core/test_decision_contract.py` | All metric entry points share a strict, non-truthiness decision contract. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/core/test_equal_opportunity_reliability.py` | The equal-opportunity gap must rest on enough *qualified* people, not rows. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
+| `tests/core/test_intersectional_chaos.py` | Intersectional gender × community swap: the sixth Chaos Lab experiment. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/core/test_metrics.py` | Regression tests for ChaosHire&#x27;s fairness calculations. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/core/test_review_honesty.py` | Red-flag review: what the product says about itself must match what it is. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/core/test_statistics.py` | Statistical-rigor and intersectional-audit tests. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
@@ -246,6 +250,7 @@ Files checked: **155**.
 | `tests/web/test_external_css.py` | Tests for the external CSS migration and CSP style-src hardening. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/web/test_external_js.py` | The dashboard&#x27;s markup and behavior ship separately without weakening CSP. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/web/test_html_escaping.py` | Fix #1 — HTML escaping and the nonce-based Content-Security-Policy. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
+| `tests/web/test_interactive_charts.py` | Interactive, dependency-free SVG charts on the dashboard. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 | `tests/web/test_site_readiness.py` | Public site/SEO, consented analytics, security and anti-spam contracts. | UTF-8/nonempty; limited secret-signature scan; Python AST | PASS |
 
 ## Web assets

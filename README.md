@@ -143,7 +143,7 @@ python -m pytest -q
 ```
 
 GitHub Actions runs linting, type checking, the trained-model drift check, and the test
-suite on Python 3.11 and 3.12, with a separate browser workflow. The **current source
+suite on Python 3.11, 3.12, and 3.13, with a separate browser workflow. The **current source
 baseline**, measured locally, contains **529 tests with 96.3% package coverage**; the
 quality gate requires a 90% minimum and the tagged release may lag this revision.
 `chaoshire/build_info.py` is the single source of truth for every number this README

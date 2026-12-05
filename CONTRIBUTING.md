@@ -50,6 +50,6 @@ Open a GitHub issue with reproduction steps, expected behavior, actual behavior,
 ChaosHire must not be used to make autonomous employment decisions. Contributions should improve auditing, transparency, reproducibility, candidate recourse, or responsible human review.
 
 
-Use `constraints/requirements-py312.txt` for Python 3.12. These are complete Linux x86_64 version constraints, not hash locks; refresh them intentionally with `scripts/compile_constraints.py` (requires maintenance tools), then rerun advisories, training, suites and distribution checks. Dependency compatibility ranges remain in the requirement manifests for library consumers.
+Use `constraints/requirements-py312.txt` for Python 3.12 and `constraints/requirements-py313.txt` for Python 3.13. These are complete Linux x86_64 version constraints, not hash locks; refresh them intentionally with `scripts/compile_constraints.py` (requires maintenance tools), then rerun advisories, training, suites and distribution checks. Dependency compatibility ranges remain in the requirement manifests for library consumers.
 
 Optional database tests use `requirements-postgres.txt` and a disposable local `CHAOSHIRE_TEST_POSTGRES_URL`; run `python -m pytest tests/integration --require-postgres -q`. Each case uses a random schema, and nonlocal hosts are refused. They are separate from the default collected-test count. Do not reuse production credentials.
