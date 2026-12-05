@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 # Apply Debian security updates the published base image does not carry yet.
 # The base image is rebuilt on Docker Hub's schedule, not Debian's, so a fix
@@ -19,8 +19,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.txt .
-COPY constraints/requirements-py312.txt ./constraints.txt
-RUN pip install --no-cache-dir -c constraints.txt -r requirements.txt
+COPY constraints/requirements-py313.txt ./constraints.txt
+# Remove build-time pip from the final runtime image after installation to reduce
+# attack surface and avoid scanner false positives on pip's internal vendor SBOM.
+RUN python -m pip install --no-cache-dir -c constraints.txt -r requirements.txt \
+    && python -m pip uninstall -y pip
 
 # The packaged web shell lives under chaoshire/web, not at the repository root.
 COPY backend.py ./

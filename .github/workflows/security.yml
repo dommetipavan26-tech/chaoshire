@@ -24,7 +24,10 @@ jobs:
           cache: pip
       - run: python -m pip install pip-audit
       - name: Audit runtime, developer, browser, and example dependencies
-        run: python -m pip_audit -r constraints/requirements-py312.txt
+        run: |
+          python -m pip_audit -r constraints/requirements-py312.txt
+          python -m pip_audit --disable-pip --no-deps -r constraints/requirements-py311.txt
+          python -m pip_audit --disable-pip --no-deps -r constraints/requirements-py313.txt
 
   workflow-lint:
     runs-on: ubuntu-latest
@@ -72,7 +75,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: chaoshire:security
-          version: v0.70.0
+          version: v0.77.0
           format: table
           exit-code: "1"
           severity: CRITICAL,HIGH
@@ -85,7 +88,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: chaoshire:security
-          version: v0.70.0
+          version: v0.77.0
           format: sarif
           output: trivy-container-results.sarif
           exit-code: "0"

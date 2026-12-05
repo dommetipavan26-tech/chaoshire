@@ -4,9 +4,10 @@ Install requirements-maintenance.txt, then run:
     python scripts/compile_constraints.py
 
 Constraints pin versions, not credentials, index URLs, or vendored packages.
-The 3.12 file can be resolved without a 3.12 interpreter, but only that runtime's
-actual CI execution validates it. Library requirements remain compatibility
-ranges; use -c constraints/requirements-py311.txt for reproducible development.
+Higher-version files can be resolved without a matching interpreter, but only
+those runtimes' actual CI execution validates them. Library requirements remain
+compatibility ranges; use -c constraints/requirements-py311.txt for reproducible
+development.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SUPPORTED_PYTHON_VERSIONS = ["3.11", "3.12", "3.13"]
 MANIFESTS = (
     "requirements-dev.txt",
     "requirements-browser.txt",
@@ -31,7 +33,7 @@ MANIFESTS = (
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--python-version", action="append", choices=["3.11", "3.12"])
+    parser.add_argument("--python-version", action="append", choices=SUPPORTED_PYTHON_VERSIONS)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "constraints")
     args = parser.parse_args(argv)
     uv = shutil.which("uv")
@@ -43,11 +45,18 @@ def main(argv: list[str] | None = None) -> int:
     env = {**os.environ, "UV_PYTHON_DOWNLOADS": "never"}
     with tempfile.TemporaryDirectory(prefix="constraints-", dir=scratch) as directory:
         requirements = Path(directory) / "all.in"
-        build = tomllib.loads((ROOT / "pyproject.toml").read_text())["build-system"]["requires"]
+        build = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+            "build-system"
+        ]["requires"]
+        manifest_refs = [
+            f"-r {Path(os.path.relpath(ROOT / name, directory)).as_posix()}" for name in MANIFESTS
+        ]
         requirements.write_text(
-            "\n".join([*build, *(f"-r {ROOT / name}" for name in MANIFESTS)]) + "\n"
+            "\n".join([*build, *manifest_refs]) + "\n",
+            encoding="utf-8",
+            newline="\n",
         )
-        for version in args.python_version or ["3.11", "3.12"]:
+        for version in args.python_version or SUPPORTED_PYTHON_VERSIONS:
             temporary = Path(directory) / f"py{version}.txt"
             subprocess.run(
                 [
@@ -76,7 +85,11 @@ def main(argv: list[str] | None = None) -> int:
                 "# Version constraints, not install inputs or a claim of cross-platform/runtime verification.\n"
                 "# Refresh deliberately; rerun security, training, test and distribution gates.\n"
             )
-            target.write_text(header + temporary.read_text())
+            target.write_text(
+                header + temporary.read_text(encoding="utf-8"),
+                encoding="utf-8",
+                newline="\n",
+            )
             print(f"Wrote {target.relative_to(ROOT) if target.is_relative_to(ROOT) else target}")
     return 0
 
