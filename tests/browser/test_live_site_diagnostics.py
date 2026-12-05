@@ -1,6 +1,6 @@
 """Unit checks for actionable live-browser timeout diagnostics."""
 
-from scripts.check_live_site import format_tab_readiness_timeout
+from scripts.check_live_site import Results, format_tab_readiness_timeout, warm_demo_endpoint
 
 
 def test_tab_timeout_report_identifies_viewport_tab_and_browser_failures() -> None:
@@ -47,3 +47,23 @@ def test_tab_timeout_report_limits_old_events_and_handles_empty_diagnostics() ->
     assert "page_errors=[none]" in detail
     assert "failed_requests=[none]" in detail
     assert "capture failed: TimeoutError" in detail
+
+
+def test_warm_demo_endpoint_records_success_and_error() -> None:
+    import httpx
+
+    ok_client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"steps": [{"id": 1}]})
+        )
+    )
+    ok_results = Results()
+    warm_demo_endpoint(ok_client, "https://chaoshire.example", ok_results)
+    assert not ok_results.failed
+
+    bad_client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(503, json={"detail": "down"}))
+    )
+    bad_results = Results()
+    warm_demo_endpoint(bad_client, "https://chaoshire.example", bad_results)
+    assert bad_results.failed

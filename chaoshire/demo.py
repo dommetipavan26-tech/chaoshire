@@ -6,6 +6,7 @@ function of committed constants, so caching it cannot make it stale.
 """
 
 from functools import lru_cache
+from threading import Lock
 from typing import Any
 
 from .agent import review_audit
@@ -26,9 +27,11 @@ from .training import (
     disparity_diagnostics,
 )
 
+_DEMO_LOCK = Lock()
+
 
 @lru_cache(maxsize=1)
-def guided_demo() -> dict[str, Any]:
+def _build_guided_demo() -> dict[str, Any]:
     """Build the walkthrough once and serve it from memory afterwards.
 
     This endpoint used to run roughly eight full audits and five chaos suites
@@ -161,3 +164,9 @@ def guided_demo() -> dict[str, Any]:
             },
         ],
     }
+
+
+def guided_demo() -> dict[str, Any]:
+    """Return the memoised walkthrough, serialising cold construction."""
+    with _DEMO_LOCK:
+        return _build_guided_demo()

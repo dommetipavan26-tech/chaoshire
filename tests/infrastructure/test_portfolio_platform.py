@@ -196,3 +196,28 @@ def test_pwa_and_mobile_accessibility_markers():
     script = client.get("/static/chaoshire.js")
     assert script.status_code == 200
     assert "Fairness Review" in script.text and "Guided Demo" in script.text
+
+
+def test_guided_demo_prewarms_in_background_when_enabled(monkeypatch, caplog):
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    import chaoshire.app as app_module
+
+    called = threading.Event()
+    monkeypatch.setenv("CHAOSHIRE_PREWARM_DEMO", "1")
+    monkeypatch.setattr(app_module, "guided_demo", lambda: (called.set(), {"steps": []})[1])
+    with TestClient(app_module.app):
+        assert called.wait(timeout=2.0)
+
+    failed = threading.Event()
+
+    def boom():
+        failed.set()
+        raise RuntimeError("prewarm error")
+
+    monkeypatch.setattr(app_module, "guided_demo", boom)
+    with caplog.at_level("WARNING"), TestClient(app_module.app):
+        assert failed.wait(timeout=2.0)
+    assert any("guided demo background prewarm failed" in rec.message for rec in caplog.records)
