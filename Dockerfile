@@ -20,9 +20,9 @@ WORKDIR /app
 
 COPY requirements.txt .
 COPY constraints/requirements-py313.txt ./constraints.txt
-# Upgrade the base image's pip to the audited constraint version first so
-# container vulnerability scans do not flag CVEs in an older preinstalled pip.
-RUN python -m pip install --no-cache-dir --upgrade -c constraints.txt pip \
+# Upgrade the base image's pip and setuptools to the audited constraint versions
+# first so container vulnerability scans do not flag CVEs in preinstalled tooling.
+RUN python -m pip install --no-cache-dir --upgrade -c constraints.txt pip setuptools \
     && python -m pip install --no-cache-dir -c constraints.txt -r requirements.txt
 
 # The packaged web shell lives under chaoshire/web, not at the repository root.
