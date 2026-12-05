@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import os
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -60,6 +62,7 @@ from .platform import (
     require_operator,
     require_private_data_access,
     require_write_access,
+    running_on_render,
     trust_forwarded_for,
     write_posture,
     write_rate_limit_per_minute,
@@ -188,6 +191,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
     if webhook_enabled():
         logger.info("chaoshire log-shipping webhook configured")
+    if running_on_render() or os.getenv("CHAOSHIRE_PREWARM_DEMO") == "1":
+
+        def _prewarm_demo() -> None:
+            try:
+                guided_demo()
+            except Exception:
+                logger.warning("guided demo background prewarm failed", exc_info=True)
+
+        threading.Thread(
+            target=_prewarm_demo,
+            name="chaoshire-demo-prewarm",
+            daemon=True,
+        ).start()
     try:
         yield
     finally:

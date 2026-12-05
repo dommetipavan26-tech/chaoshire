@@ -635,21 +635,35 @@ $('#tab-compare').addEventListener('click',async e=>{
 $('#tab-agent').innerHTML='<div class="card"><h3>Fairness Review</h3><p class="dim">Open this tab to generate a transparent, evidence-linked review. Deterministic rules only: no AI agent or language model is involved.</p></div>';
 async function loadAgent(){
   const s=$('#tab-agent');s.setAttribute('aria-busy','true');s.innerHTML='<div class="card"><p class="dim">Reviewing aggregate evidence and Chaos results…</p></div>';
-  const r=await jpost('/api/agent/review',{model:MODEL,dataset:'demo',include_chaos:true});
-  const severity=x=>x==='CRITICAL'?'bad':x==='HIGH'?'warn':'info';
-  s.innerHTML=`<div class="card"><div class="agent-head"><div><div class="dim">${esc(r.agent.name)} · ${esc(r.agent.mode.replaceAll('_',' '))} · not an AI agent</div><h3>${esc(r.summary)}</h3><div class="dim">Review ${esc(r.review_id)}. Conclusions link directly to aggregate evidence.</div></div><span class="chip ${r.disposition==='MONITOR'?'ok':'bad'} chip-lg">${esc(r.disposition)}</span></div></div>
+  try{
+    const r=await jpost('/api/agent/review',{model:MODEL,dataset:'demo',include_chaos:true});
+    const problem=problemOf(r);
+    if(problem||!Array.isArray(r?.findings)){s.innerHTML=`<div class="err">${esc(problem||'Fairness review is unavailable.')}</div>`;return;}
+    const severity=x=>x==='CRITICAL'?'bad':x==='HIGH'?'warn':'info';
+    s.innerHTML=`<div class="card"><div class="agent-head"><div><div class="dim">${esc(r.agent.name)} · ${esc(r.agent.mode.replaceAll('_',' '))} · not an AI agent</div><h3>${esc(r.summary)}</h3><div class="dim">Review ${esc(r.review_id)}. Conclusions link directly to aggregate evidence.</div></div><span class="chip ${r.disposition==='MONITOR'?'ok':'bad'} chip-lg">${esc(r.disposition)}</span></div></div>
   <div class="kicker">Prioritized findings</div><div class="grid g2">${r.findings.map(f=>`<article class="card"><span class="chip ${severity(f.severity)}">${f.severity}</span><h3 class="agent-finding-title">${esc(f.title)}</h3><p class="dim">${esc(f.explanation)}</p><div class="agent-evidence"><b>Actual:</b> ${esc(JSON.stringify(f.actual))} · <b>Threshold:</b> ${esc(JSON.stringify(f.threshold))}</div><code class="dim">${esc(f.evidence_path)}</code></article>`).join('')||'<div class="card"><span class="chip ok">No policy findings</span></div>'}</div>
   <div class="card card-mt"><h3>Human action plan</h3><ol class="agent-actions">${r.recommended_actions.map(a=>`<li class="agent-action">${esc(a)}</li>`).join('')}</ol><p class="dim agent-limits">${r.limitations.map(esc).join(' ')}</p></div>`;
-  s.removeAttribute('aria-busy');
+  }catch(e){
+    s.innerHTML=`<div class="err">${esc(e?.message||'Fairness review is unavailable.')}</div>`;
+  }finally{
+    s.removeAttribute('aria-busy');
+  }
 }
 
 /* ---------------- GUIDED PORTFOLIO DEMO ---------------- */
 $('#tab-demo').innerHTML='<div class="card"><h3>Three-minute guided demo</h3><p class="dim">Open this tab to load the stable interview walkthrough.</p></div>';
 async function loadDemo(){
   const s=$('#tab-demo');s.setAttribute('aria-busy','true');s.innerHTML='<div class="card"><p class="dim">Preparing the deterministic story…</p></div>';
-  const r=await jget('/api/demo');
-  s.innerHTML=`<div class="card"><div class="dim">${r.duration_minutes}-minute portfolio walkthrough · synthetic data</div><h2 class="demo-title">${esc(r.title)}</h2><p class="dim">Follow these ${esc(r.steps.length)} steps during an interview or product demonstration.</p></div><div class="demo-steps">${r.steps.map(step=>`<article class="card demo-step"><div class="chip info">Step ${step.id}</div><h3 class="demo-step-title">${esc(step.title)}</h3><p>${esc(step.message)}</p></article>`).join('')}</div>`;
-  s.removeAttribute('aria-busy');
+  try{
+    const r=await jget('/api/demo');
+    const problem=problemOf(r);
+    if(problem||!Array.isArray(r?.steps)){s.innerHTML=`<div class="err">${esc(problem||'Guided demo is unavailable.')}</div>`;return;}
+    s.innerHTML=`<div class="card"><div class="dim">${r.duration_minutes}-minute portfolio walkthrough · synthetic data</div><h2 class="demo-title">${esc(r.title)}</h2><p class="dim">Follow these ${esc(r.steps.length)} steps during an interview or product demonstration.</p></div><div class="demo-steps">${r.steps.map(step=>`<article class="card demo-step"><div class="chip info">Step ${step.id}</div><h3 class="demo-step-title">${esc(step.title)}</h3><p>${esc(step.message)}</p></article>`).join('')}</div>`;
+  }catch(e){
+    s.innerHTML=`<div class="err">${esc(e?.message||'Guided demo is unavailable.')}</div>`;
+  }finally{
+    s.removeAttribute('aria-busy');
+  }
 }
 
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js').catch(()=>{}));}

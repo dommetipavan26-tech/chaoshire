@@ -441,6 +441,24 @@ def check_links(
         )
 
 
+def warm_demo_endpoint(client: httpx.Client, base: str, results: Results) -> None:
+    """Warm /api/demo on low-CPU instances before the browser tab readiness sweep."""
+    started = time.perf_counter()
+    try:
+        response = get(client, f"{base}/api/demo", timeout=180.0)
+        elapsed = time.perf_counter() - started
+        payload = response.json()
+        steps = payload.get("steps")
+        ok = response.status_code == 200 and isinstance(steps, list) and len(steps) > 0
+        results.check(
+            "Routes",
+            ok,
+            f"/api/demo -> {response.status_code} ({len(steps or [])} steps in {elapsed:.1f}s)",
+        )
+    except (httpx.HTTPError, ValueError) as error:
+        results.check("Routes", False, f"/api/demo -> {type(error).__name__}: {error}")
+
+
 def check_server_speed(client: httpx.Client, base: str, results: Results) -> None:
     for path in ("/", "/api/ready"):
         first_byte: list[float] = []
@@ -725,6 +743,7 @@ def main() -> int:
             pages = {p: responses[p].text for p in LINK_PAGES if responses[p].status_code == 200}
             check_links(client, base, canonical, pages, results)
             check_server_speed(client, base, results)
+            warm_demo_endpoint(client, base, results)
     if deployed and not args.skip_browser:
         pause(30)
         check_browser(base, args.insecure, results)
