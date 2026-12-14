@@ -80,6 +80,6 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6
 urllib3==2.8.0
-uv==0.13.13
+uv==0.13.14
 uvicorn==0.55.0
 zopfli==0.4.3
