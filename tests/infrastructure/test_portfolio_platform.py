@@ -220,4 +220,7 @@ def test_guided_demo_prewarms_in_background_when_enabled(monkeypatch, caplog):
     monkeypatch.setattr(app_module, "guided_demo", boom)
     with caplog.at_level("WARNING"), TestClient(app_module.app):
         assert failed.wait(timeout=2.0)
+        for thread in threading.enumerate():
+            if thread.name == "chaoshire-demo-prewarm":
+                thread.join(timeout=2.0)
     assert any("guided demo background prewarm failed" in rec.message for rec in caplog.records)
