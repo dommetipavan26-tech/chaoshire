@@ -30,6 +30,7 @@ from .demo import guided_demo
 from .evidence import build_evidence_bundle, verify_evidence_bundle
 from .explain import shap_batch, shap_explanation
 from .knowledge_graph import build_fairness_graph, discover_proxy_paths, extract_subgraph
+from .llm_agent import investigate_model
 from .loghook import log_shipping_status, shutdown_log_shipping, webhook_enabled
 from .loghook import ship as ship_event
 from .metrics import audit
@@ -73,7 +74,7 @@ from .platform import (
     write_posture,
     write_rate_limit_per_minute,
 )
-from .quality import compare_models, evaluate_fairness_gate
+from .quality import compare_models, evaluate_audit_drift, evaluate_fairness_gate
 from .reporting import render_html_report
 from .repository import (
     delete_audit,
@@ -90,6 +91,7 @@ from .schemas import (
     ConnectorAuditRequest,
     EvidenceVerifyRequest,
     FairnessGateRequest,
+    InvestigateRequest,
     MitigationRequest,
     ShapBatchRequest,
     SitePageView,
@@ -857,6 +859,13 @@ def audit_history(request: Request, limit: int = 50) -> dict:
     }
 
 
+@app.get("/api/audits/drift", tags=["audit history"])
+def audit_drift(request: Request, limit: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
+    """Longitudinal fairness drift summary across persisted aggregate audit runs."""
+    require_private_data_access(request)
+    return evaluate_audit_drift(limit)
+
+
 @app.get("/api/audits/{audit_id}", tags=["audit history"])
 def audit_detail(audit_id: str, request: Request) -> dict:
     # Per-audit access control: the identifier alone no longer reads the
@@ -990,6 +999,17 @@ def agent_review(request: AgentReviewRequest, http_request: Request) -> dict:
         },
     )
     return review
+
+
+@app.post("/api/agent/investigate", tags=["fairness agent"])
+def agent_investigate(request: InvestigateRequest, http_request: Request) -> dict[str, Any]:
+    """Run an audited, citation-verified multi-step fairness investigation."""
+    return investigate_model(
+        model=request.model,
+        question=request.question,
+        include_mitigation=request.include_mitigation,
+        request_id=http_request.headers.get("x-request-id"),
+    )
 
 
 @app.get("/api/evidence", tags=["evidence"])

@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-24
+
+### Added
+
+- **Immutable SHA-256 hash-chained operational & agent audit ledger (`chaoshire/audit_log.py`).** Adds the append-only `audit_events` table across SQLite and PostgreSQL backends, recording governance actions (`audit.published`, `audit.token.rotated`, `audit.deleted`, `gate.evaluated`, `agent.reviewed`, and every AI investigator step) with canonical SHA-256 `input_hash` / `output_hash` digests (no raw candidate rows or plaintext tokens). Exposes operator-only `GET /api/ops/audit-log` and `POST /api/ops/audit-log/verify`.
+- **Embedded Fairness Knowledge Graph & multi-hop proxy discovery (`chaoshire/knowledge_graph.py`).** Pure-Python/NumPy/Pandas typed ontology (`ModelVersion`, `Feature`, `ProtectedAttribute`, `ChaosExperiment`, `MitigationControl`, `Regulation`) with empirical association edges (correlation ratio eta, Cramer's V, Pearson `|r|`), curated domain-ontology links, cycle-free multi-hop proxy-path DFS (`GET /api/graph/proxy-paths`), full graph API (`GET /api/graph`), and bounded k-hop GraphRAG subgraph retrieval (`GET /api/graph/subgraph/{node_id:path}`).
+- **Grounded tool-calling AI investigator (`chaoshire/llm_agent.py`, `POST /api/agent/investigate`).** Runs a read-only multi-step investigation across Audit, Chaos Lab, Knowledge Graph, lawful mitigation, and SHAP tools using an offline `DeterministicGroundedProvider` by default (zero API keys) or an opt-in HTTPS `OpenAICompatibleProvider`. Programmatically verifies every claim's `tool_call_id` and JSON Pointer `evidence_path` and logs every step to the hash-chained audit ledger.
+- **Longitudinal eval drift (`GET /api/audits/drift`) & text-level counterfactual contract (`chaoshire/text_chaos.py`).** Tracks fairness score and selection-rate trends across persisted audit runs with regression alerts, and adds `run_text_chaos_suite()` with four controlled résumé-text perturbations for NLP/LLM hiring screeners.
+
 ## [0.25.0] - 2026-12-24
 
 ### Added
