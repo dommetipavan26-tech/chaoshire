@@ -2,7 +2,7 @@
 
 ## 20-second recruiter summary
 
-ChaosHire is an open-source responsible-AI platform that stress-tests automated hiring decisions before they affect candidates. It combines statistical group audits, six controlled counterfactual experiments, candidate-level evidence, appeals, and a CI/CD fairness gate. The current repository baseline has 552 tests and 94.0% package coverage, measured from a real local run and guarded by a CI job that fails on drift. The hand-managed public Render deployment may lag until the owner deploys this revision.
+ChaosHire is an open-source responsible-AI platform that stress-tests automated hiring decisions before they affect candidates. It combines statistical group audits, six controlled counterfactual experiments, candidate-level evidence, appeals, and a CI/CD fairness gate. The current repository baseline has 556 tests and 94.0% package coverage, measured from a real local run and guarded by a CI job that fails on drift. The hand-managed public Render deployment may lag until the owner deploys this revision.
 
 ## Three-minute live-demo script
 
@@ -18,7 +18,7 @@ Point to the synthetic-data boundary and verified engineering proof.
 
 Select **Fairness Dashboard** and **LegacyCorp Screen v1**.
 
-> “This intentionally biased fixture scores 32/F — 27.1 of 85 available points measured. The score is a risk signal for review—not legal certification.”
+> “This intentionally biased fixture scores 32/F: 27.1 of 85 available points measured. The score is a risk signal for review, not legal certification.”
 
 Mention that every run uses the same seed and 1,000 synthetic candidates.
 
@@ -46,7 +46,7 @@ Open **Mitigations** and run the combined simulation.
 
 Open **Release Gate** and compare LegacyCorp with TalentFit v4.
 
-> “The gate checks risk score, resilience, disparate impact, and an 80% accuracy floor against the bundled synthetic label. TalentFit v4 passes this fixture; raising the floor to 84% blocks it. This is a demo guardrail—not a real-world performance estimate.”
+> “The gate checks risk score, resilience, disparate impact, and an 80% accuracy floor against the bundled synthetic label. TalentFit v4 passes this fixture; raising the floor to 84% blocks it. This is a demo guardrail, not a real-world performance estimate.”
 
 ### 2:50–3:00 — Close
 
@@ -56,12 +56,12 @@ Open **Release Gate** and compare LegacyCorp with TalentFit v4.
 
 ### One line
 
-Built **ChaosHire**, an open-source FastAPI responsible-AI platform that audits hiring decisions with statistical fairness metrics, six counterfactual Chaos experiments, candidate evidence, and CI/CD release gates; achieved **552 tests and 94.0% coverage**.
+Built **ChaosHire**, an open-source FastAPI responsible-AI platform that audits hiring decisions with statistical fairness metrics, six counterfactual Chaos experiments, candidate evidence, and CI/CD release gates; achieved **556 tests and 94.0% coverage**.
 
 ### Two bullets
 
 - Engineered a deterministic hiring-AI audit platform with group/intersectional metrics, Wilson confidence intervals, counterfactual identity swaps, mitigation simulations, appeals, tamper-evident evidence, and automated model-release policy.
-- Shipped a free public Render deployment with a responsive dependency-free UI, OpenAPI documentation, and scikit-learn adapter example; the current repository baseline adds browser/mobile automation, **552 tests**, and **94.0% package coverage**. Verify the live revision before citing these figures for the deployed site.
+- Shipped a free public Render deployment with a responsive dependency-free UI, OpenAPI documentation, and scikit-learn adapter example; the current repository baseline adds browser/mobile automation, **556 tests**, and **94.0% package coverage**. Verify the live revision before citing these figures for the deployed site.
 
 ## Evidence checklist
 

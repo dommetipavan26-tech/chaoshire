@@ -6,7 +6,7 @@
 
 > Netflix breaks its own servers to find weaknesses before customers do. ChaosHire applies the same idea to automated hiring decisions: stress the model safely before unfair behavior affects real candidates.
 
-> **Visual note:** the landing/dashboard screenshots under `docs/portfolio/assets/` were recaptured from the current source with `scripts/capture_portfolio.py` (TalentFit v4, six Chaos Lab experiments, 552 tests) and are current design captures; historical redesign before/after shots in the same folder remain historical.
+> **Visual note:** the landing/dashboard screenshots under `docs/portfolio/assets/` predate the v0.26.0 Night Ledger unslop cleanup and can be recaptured from the current source with `scripts/capture_portfolio.py` (TalentFit v4, six Chaos Lab experiments, 556 tests); historical redesign before/after shots in the same folder remain historical.
 
 ChaosHire is an open-source fairness-auditing prototype for hiring models. It combines
 group-fairness metrics with controlled counterfactual experiments, candidate-level
@@ -28,7 +28,7 @@ decision change if only the candidate's identity changed?”**
 Each experiment returns `PASS`, `WARN`, or `FAIL` and feeds a 0–100 **Chaos Resilience
 Score**. Two honesty labels change no verdict and no point: passes that **cannot fail**
 for the model under test are marked **by construction** (a model that ignores gender
-markers cannot flip on a gender swap — that says nothing about equal outcomes), and on
+markers cannot flip on a gender swap; that says nothing about equal outcomes), and on
 the shipped fixtures the privilege-keyword pass is **fixture-limited**. Every
 `/api/chaos` payload reports both; see
 [CONTINUOUS-FAIRNESS.md](docs/engineering/CONTINUOUS-FAIRNESS.md).
@@ -77,8 +77,8 @@ All results are synthetic only, not findings about real employers or applicants.
   **not offered as a mitigation** (see
   [42 U.S.C. § 2000e-2(l)](https://www.law.cornell.edu/uscode/text/42/2000e-2)) and is
   only available as a refused-by-default research contrast
-- Pluggable decision-adapter contract — audit CSV outcomes without exposing model
-  weights — plus named audit IDs, per-audit access tokens (with operator-only
+- Pluggable decision-adapter contract (audit CSV outcomes without exposing model
+  weights), plus named audit IDs, per-audit access tokens (with operator-only
   deletion and token rotation), longitudinal drift tracking (`/api/audits/drift`),
   and SQLite/PostgreSQL aggregate history (with optional PostgreSQL connection pooling)
 - **Immutable hash-chained audit ledger** (`GET /api/ops/audit-log`,
@@ -155,7 +155,7 @@ python -m pytest -q
 
 GitHub Actions runs linting, type checking, the trained-model drift check, and the test
 suite on Python 3.11, 3.12, and 3.13, with a separate browser workflow. The **current source
-baseline**, measured locally, contains **552 tests with 94.0% package coverage**; the
+baseline**, measured locally, contains **556 tests with 94.0% package coverage**; the
 quality gate requires a 90% minimum and the tagged release may lag this revision.
 `chaoshire/build_info.py` is the single source of truth for every number this README
 quotes, and `scripts/check_build_info.py` re-derives the test and coverage figures from
@@ -208,7 +208,7 @@ predictor of the real label fails the four-fifths rule on sex, race and age).
 
 ## Methodology and limitations
 
-ChaosHire is an educational and portfolio-grade prototype — not a legal compliance
+ChaosHire is an educational and portfolio-grade prototype, not a legal compliance
 certification. The [methodology guide](docs/engineering/METHODOLOGY.md) covers the
 statistics, score construction, and assumptions in detail.
 
@@ -225,7 +225,7 @@ statistics, score construction, and assumptions in detail.
 ## Responsible use
 
 Do not upload real applicant data to the public demonstration. Use synthetic or properly
-anonymized data only. ChaosHire should support — not replace — qualified human,
+anonymized data only. ChaosHire should support, not replace, qualified human,
 statistical, legal and domain review.
 
 ## License
