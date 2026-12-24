@@ -29,6 +29,7 @@ from .decisions import normalise_decisions
 from .demo import guided_demo
 from .evidence import build_evidence_bundle, verify_evidence_bundle
 from .explain import shap_batch, shap_explanation
+from .knowledge_graph import build_fairness_graph, discover_proxy_paths, extract_subgraph
 from .loghook import log_shipping_status, shutdown_log_shipping, webhook_enabled
 from .loghook import ship as ship_event
 from .metrics import audit
@@ -711,6 +712,35 @@ def api_explain_shap(candidate_id: str, model: ModelQuery) -> Any:
 def api_explain_shap_batch(request: ShapBatchRequest) -> dict:
     """SHAP-compatible explanations for a list of candidates."""
     return shap_batch(request.candidate_ids, request.model)
+
+
+@app.get("/api/graph", tags=["knowledge graph"])
+def api_graph(model: ModelQuery, include_chaos: bool = Query(True)) -> dict[str, Any]:
+    """Return the embedded Fairness Knowledge Graph for a reference model."""
+    return build_fairness_graph(model, include_chaos=include_chaos)
+
+
+@app.get("/api/graph/proxy-paths", tags=["knowledge graph"])
+def api_graph_proxy_paths(
+    model: ModelQuery,
+    max_hops: int = Query(3, ge=1, le=4),
+    min_risk: float = Query(0.01, ge=0.0, le=1.0),
+) -> dict[str, Any]:
+    """Discover weighted multi-hop proxy paths from active features to protected attributes."""
+    return discover_proxy_paths(model, max_hops=max_hops, min_risk=min_risk)
+
+
+@app.get("/api/graph/subgraph/{node_id:path}", tags=["knowledge graph"])
+def api_graph_subgraph(
+    node_id: str,
+    model: ModelQuery,
+    hops: int = Query(2, ge=1, le=3),
+) -> dict[str, Any]:
+    """Extract a bounded GraphRAG neighborhood around one knowledge-graph node."""
+    try:
+        return extract_subgraph(model, center_id=node_id, hops=hops)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @app.get("/api/candidate/{candidate_id}", tags=["appeals"])
