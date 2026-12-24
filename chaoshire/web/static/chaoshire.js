@@ -13,6 +13,7 @@ const problemOf=r=>r&&(r.error||(r.detail?(typeof r.detail==='string'?r.detail:A
 const jgetToken=async(u,token)=>{const r=await fetch(u,{headers:token?{'X-Audit-Access-Token':token}:{}});try{return await r.json();}catch(_){return {error:'HTTP '+r.status};}};
 const pc=x=>(x*100).toFixed(1)+'%';
 const pval=x=>x<.0001?'p < 0.0001':`p = ${Number(x).toFixed(4)}`;
+const fmtVal=v=>v&&typeof v==='object'&&!Array.isArray(v)?Object.entries(v).map(([k,val])=>`${k}: ${val}`).join(', '):Array.isArray(v)?v.join(', '):String(v??'');
 // Escapes the five characters that matter in BOTH text and attribute contexts.
 // Attribute values in this page are double-quoted, so an unescaped '"' used to
 // break straight out of e.g. title="${esc(g.group)}" on the intersections card,
@@ -266,10 +267,12 @@ async function loadOverview(dataset='demo'){
       ${d.capabilities.map(x=>`<div class="grow"><span class="chip info">unscored</span><span data-style="flex:1;font-size:13px"><b>${esc(x.label)}</b><br><span class="dim">${esc(x.available_for)}</span></span></div>`).join('')}</div>`;}
   html+=`<div class="kicker">Group fairness metrics</div><div class="grid g2">`;
   for(const at of a.attributes){
+    const maxRate=Math.max(...at.groups.map(x=>x.selection_rate||0));
     html+=`<div class="card"><h3>${esc(attrTitle[at.attribute]||at.attribute)}</h3>`;
     for(const g of at.groups){
+      const barOpen=(maxRate>0&&g.selection_rate<0.8*maxRate)?'<div class="bar badbar">':'<div class="bar">';
       html+=`<div class="grow"><span class="lbl">${esc(glabel(at.attribute,g.group))}${g.low_n?` <span title="Small sample. Interpret with caution.">${WARN}</span>`:''}${g.low_qualified_n?` <span title="${esc('Only '+g.qualified_count+' qualified people, below the minimum group size, so this true-positive rate is too noisy to compare and is excluded from the equal-opportunity gap.')}">${WARN}</span>`:''}</span>
-        <div class="bar"><i data-style="width:${g.selection_rate*100}%"></i></div>
+        ${barOpen}<i data-style="width:${g.selection_rate*100}%"></i></div>
         <span class="val">${pc(g.selection_rate)}</span></div>`;
     }
     html+=`<div class="flex-row row-mt">
@@ -286,10 +289,11 @@ async function loadOverview(dataset='demo'){
     html+=`<div class="kicker">Intersectional risks, where identities overlap</div><div class="grid g2">`;
     for(const at of a.intersections){
       const reliable=at.groups.filter(g=>!g.low_n), pool=reliable.length?reliable:at.groups;
+      const maxRate=Math.max(...pool.map(x=>x.selection_rate||0));
       const worst=[...pool].sort((x,y)=>x.selection_rate-y.selection_rate).slice(0,4);
       html+=`<div class="card"><h3>${esc(at.attribute.replaceAll('_',' '))}</h3>
        <div class="flex-row row-mb-sm">${chipFor(at.di_pass,'DI '+at.disparate_impact)} ${at.statistical_test?`<span class="chip ${at.statistical_test.significant_at_0_05?'bad':'ok'}">${pval(at.statistical_test.p_value)}</span>`:''}</div>
-       ${worst.map(g=>`<div class="grow"><span class="lbl" title="${esc(g.group)}">${esc(g.group)}</span><div class="bar"><i data-style="width:${g.selection_rate*100}%"></i></div><span class="val">${pc(g.selection_rate)}</span></div>`).join('')}
+       ${worst.map(g=>{const barOpen=(maxRate>0&&g.selection_rate<0.8*maxRate)?'<div class="bar badbar">':'<div class="bar">';return `<div class="grow"><span class="lbl" title="${esc(g.group)}">${esc(g.group)}</span>${barOpen}<i data-style="width:${g.selection_rate*100}%"></i></div><span class="val">${pc(g.selection_rate)}</span></div>`;}).join('')}
        <div class="dim row-mt-sm">Lowest reliable intersection groups shown. ${WARN} groups below n=${a.configuration?.minimum_group_size||30} remain visible but are excluded when reliable groups exist.</div></div>`;
     }
     html+='</div>';
@@ -680,7 +684,7 @@ async function loadAgent(){
     if(problem||!Array.isArray(r?.findings)){s.innerHTML=`<div class="err">${esc(problem||'Fairness review is unavailable.')}</div>`;return;}
     const severity=x=>x==='CRITICAL'?'bad':x==='HIGH'?'warn':'info';
     s.innerHTML=`<div class="card"><div class="agent-head"><div><div class="dim">${esc(r.agent.name)} · ${esc(r.agent.mode.replaceAll('_',' '))} · not an AI agent</div><h3>${esc(r.summary)}</h3><div class="dim">Review ${esc(r.review_id)}. Conclusions link directly to aggregate evidence.</div></div><span class="chip ${r.disposition==='MONITOR'?'ok':'bad'} chip-lg">${esc(r.disposition)}</span></div></div>
-  <div class="kicker">Prioritized findings</div><div class="grid g2">${r.findings.map(f=>`<article class="card"><span class="chip ${severity(f.severity)}">${f.severity}</span><h3 class="agent-finding-title">${esc(f.title)}</h3><p class="dim">${esc(f.explanation)}</p><div class="agent-evidence"><b>Actual:</b> ${esc(JSON.stringify(f.actual))} · <b>Threshold:</b> ${esc(JSON.stringify(f.threshold))}</div><code class="dim">${esc(f.evidence_path)}</code></article>`).join('')||'<div class="card"><span class="chip ok">No policy findings</span></div>'}</div>
+  <div class="kicker">Prioritized findings</div><div class="grid g2">${r.findings.map(f=>`<article class="card"><span class="chip ${severity(f.severity)}">${f.severity}</span><h3 class="agent-finding-title">${esc(f.title)}</h3><p class="dim">${esc(f.explanation)}</p><div class="agent-evidence"><b>Actual:</b> ${esc(fmtVal(f.actual))} · <b>Threshold:</b> ${esc(fmtVal(f.threshold))}</div><code class="dim">${esc(f.evidence_path)}</code></article>`).join('')||'<div class="card"><span class="chip ok">No policy findings</span></div>'}</div>
   <div class="card card-mt"><h3>Human action plan</h3><ol class="agent-actions">${r.recommended_actions.map(a=>`<li class="agent-action">${esc(a)}</li>`).join('')}</ol><p class="dim agent-limits">${r.limitations.map(esc).join(' ')}</p></div>
   <div class="card card-mt"><h3>Grounded tool-calling investigation</h3><p class="dim">Runs read-only audit, Chaos, proxy-path, and lawful mitigation tools with RFC 6901 JSON-Pointer claim verification and SHA-256 audit logging. Defaults to deterministic planning with no external LLM call.</p><div class="inv-controls"><label for="inv-question">Investigation question</label><input id="inv-question" maxlength="400" value="Why did this model score as it did, and what lawful mitigations reduce proxy bias?"><button type="button" class="btn btn-mt" id="run-investigate">Run grounded investigation</button></div><div id="inv-out" class="row-mt" role="status"></div></div>`;
   }catch(e){
