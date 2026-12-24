@@ -232,3 +232,39 @@ def test_pooled_postgres_connections_commit_rollback_and_close(postgres_schema, 
     finally:
         pg.close_pools()
         monkeypatch.delenv("CHAOSHIRE_PG_POOL_MAX", raising=False)
+
+
+def test_audit_log_hash_chain_and_filters_in_postgres(postgres_schema):
+    from chaoshire import audit_log
+
+    first = audit_log.record_event(
+        action="audit.published",
+        actor_type="operator",
+        actor_id="op",
+        resource_id="AUD-1",
+        inputs={"rows": 10},
+        outputs={"grade": "B"},
+        details={"note": "first"},
+    )
+    second = audit_log.record_event(
+        action="agent.reviewed",
+        actor_type="agent",
+        actor_id="deterministic_rules",
+        resource_id="REV-1",
+        inputs={"model": "legacy"},
+        outputs={"disposition": "BLOCK_AND_REVIEW"},
+    )
+    assert first["prev_hash"] == audit_log.GENESIS_HASH
+    assert second["prev_hash"] == first["entry_hash"]
+
+    assert len(audit_log.list_events(10)) == 2
+    assert len(audit_log.list_events(10, action="audit.published", resource_id="AUD-1")) == 1
+    assert audit_log.verify_chain()["valid"] is True
+
+    with pg.connect() as conn, conn.cursor() as cursor:
+        cursor.execute(
+            "UPDATE audit_events SET action = 'tampered' WHERE seq = %s", (first["seq"],)
+        )
+    tampered = audit_log.verify_chain()
+    assert tampered["valid"] is False
+    assert tampered["broken_at_seq"] == first["seq"]

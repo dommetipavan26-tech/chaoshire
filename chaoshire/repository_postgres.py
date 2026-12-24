@@ -176,6 +176,28 @@ def initialise_database() -> None:
                 "CREATE INDEX IF NOT EXISTS idx_audit_runs_created_at "
                 "ON audit_runs(created_at DESC)"
             )
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    seq SERIAL PRIMARY KEY,
+                    event_id TEXT UNIQUE NOT NULL,
+                    timestamp TEXT NOT NULL,
+                    request_id TEXT,
+                    actor_type TEXT NOT NULL,
+                    actor_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    resource_id TEXT,
+                    input_hash TEXT NOT NULL,
+                    output_hash TEXT NOT NULL,
+                    details_json TEXT NOT NULL,
+                    prev_hash TEXT NOT NULL,
+                    entry_hash TEXT NOT NULL
+                )
+                """
+            )
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_audit_events_action ON audit_events(action)"
+            )
     url = database_url()
     if url:
         with _STATE_LOCK:
@@ -297,3 +319,151 @@ def audit_access_digest(audit_id: str) -> str | None:
             cursor.execute("SELECT access_token_hash FROM audit_runs WHERE id = %s", (audit_id,))
             row = cursor.fetchone()
     return str(row[0]) if row and row[0] else None
+
+
+def _pg_row_to_event(row: Any) -> dict[str, Any]:
+    return {
+        "seq": int(row[0]),
+        "event_id": str(row[1]),
+        "timestamp": str(row[2]),
+        "request_id": str(row[3]) if row[3] is not None else None,
+        "actor_type": str(row[4]),
+        "actor_id": str(row[5]),
+        "action": str(row[6]),
+        "resource_id": str(row[7]) if row[7] is not None else None,
+        "input_hash": str(row[8]),
+        "output_hash": str(row[9]),
+        "details": json.loads(row[10]),
+        "prev_hash": str(row[11]),
+        "entry_hash": str(row[12]),
+    }
+
+
+def append_audit_event(
+    *,
+    event_id: str,
+    timestamp: str,
+    request_id: str | None,
+    actor_type: str,
+    actor_id: str,
+    action: str,
+    resource_id: str | None,
+    input_hash: str,
+    output_hash: str,
+    details: dict[str, Any],
+    hash_fn: Any,
+    genesis_hash: str,
+) -> dict[str, Any]:
+    """Append one hash-chained event inside a PostgreSQL transaction."""
+    _ensure_initialised()
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("LOCK TABLE audit_events IN EXCLUSIVE MODE")
+            cursor.execute("SELECT entry_hash FROM audit_events ORDER BY seq DESC LIMIT 1")
+            head = cursor.fetchone()
+            prev_hash = str(head[0]) if head else genesis_hash
+            entry_hash = hash_fn(
+                event_id=event_id,
+                timestamp=timestamp,
+                request_id=request_id,
+                actor_type=actor_type,
+                actor_id=actor_id,
+                action=action,
+                resource_id=resource_id,
+                input_hash=input_hash,
+                output_hash=output_hash,
+                details=details,
+                prev_hash=prev_hash,
+            )
+            cursor.execute(
+                """
+                INSERT INTO audit_events (
+                    event_id, timestamp, request_id, actor_type, actor_id,
+                    action, resource_id, input_hash, output_hash,
+                    details_json, prev_hash, entry_hash
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING seq
+                """,
+                (
+                    event_id,
+                    timestamp,
+                    request_id,
+                    actor_type,
+                    actor_id,
+                    action,
+                    resource_id,
+                    input_hash,
+                    output_hash,
+                    json.dumps(details, sort_keys=True, ensure_ascii=False),
+                    prev_hash,
+                    entry_hash,
+                ),
+            )
+            seq = int(cursor.fetchone()[0])
+    return {
+        "seq": seq,
+        "event_id": event_id,
+        "timestamp": timestamp,
+        "request_id": request_id,
+        "actor_type": actor_type,
+        "actor_id": actor_id,
+        "action": action,
+        "resource_id": resource_id,
+        "input_hash": input_hash,
+        "output_hash": output_hash,
+        "details": details,
+        "prev_hash": prev_hash,
+        "entry_hash": entry_hash,
+    }
+
+
+def list_audit_events(
+    limit: int = 50,
+    *,
+    action: str | None = None,
+    resource_id: str | None = None,
+) -> list[dict[str, Any]]:
+    _ensure_initialised()
+    clauses: list[str] = []
+    params: list[Any] = []
+    if action:
+        clauses.append("action = %s")
+        params.append(action)
+    if resource_id:
+        clauses.append("resource_id = %s")
+        params.append(resource_id)
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    params.append(limit)
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT seq, event_id, timestamp, request_id, actor_type, actor_id,
+                       action, resource_id, input_hash, output_hash,
+                       details_json, prev_hash, entry_hash
+                FROM audit_events
+                {where}
+                ORDER BY seq DESC
+                LIMIT %s
+                """,
+                params,
+            )
+            rows = cursor.fetchall()
+    return [_pg_row_to_event(row) for row in rows]
+
+
+def all_audit_events_ordered() -> list[dict[str, Any]]:
+    _ensure_initialised()
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT seq, event_id, timestamp, request_id, actor_type, actor_id,
+                       action, resource_id, input_hash, output_hash,
+                       details_json, prev_hash, entry_hash
+                FROM audit_events
+                ORDER BY seq ASC
+                """
+            )
+            rows = cursor.fetchall()
+    return [_pg_row_to_event(row) for row in rows]

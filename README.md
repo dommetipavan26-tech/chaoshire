@@ -6,7 +6,7 @@
 
 > Netflix breaks its own servers to find weaknesses before customers do. ChaosHire applies the same idea to automated hiring decisions: stress the model safely before unfair behavior affects real candidates.
 
-> **Visual note:** the landing/dashboard screenshots under `docs/portfolio/assets/` were recaptured from the current source with `scripts/capture_portfolio.py` (TalentFit v4, six Chaos Lab experiments, 537 tests) and are current design captures; historical redesign before/after shots in the same folder remain historical.
+> **Visual note:** the landing/dashboard screenshots under `docs/portfolio/assets/` were recaptured from the current source with `scripts/capture_portfolio.py` (TalentFit v4, six Chaos Lab experiments, 541 tests) and are current design captures; historical redesign before/after shots in the same folder remain historical.
 
 ChaosHire is an open-source fairness-auditing prototype for hiring models. It combines
 group-fairness metrics with controlled counterfactual experiments, candidate-level
@@ -145,7 +145,7 @@ python -m pytest -q
 
 GitHub Actions runs linting, type checking, the trained-model drift check, and the test
 suite on Python 3.11, 3.12, and 3.13, with a separate browser workflow. The **current source
-baseline**, measured locally, contains **537 tests with 95.7% package coverage**; the
+baseline**, measured locally, contains **541 tests with 94.8% package coverage**; the
 quality gate requires a 90% minimum and the tagged release may lag this revision.
 `chaoshire/build_info.py` is the single source of truth for every number this README
 quotes, and `scripts/check_build_info.py` re-derives the test and coverage figures from

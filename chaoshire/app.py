@@ -19,6 +19,9 @@ from . import __version__
 from .adapters import adapter_catalog, find_remote_adapter, remote_adapters_from_env
 from .agent import review_audit
 from .audit_access import new_audit_access_token
+from .audit_log import list_events as list_audit_log_events
+from .audit_log import record_event as record_audit_event
+from .audit_log import verify_chain as verify_audit_log_chain
 from .build_info import SERVICE_WORKER_CACHE, build_info
 from .chaos import run_chaos_suite
 from .config import FAIRNESS_THRESHOLDS
@@ -54,6 +57,7 @@ from .platform import (
     describe_client,
     disclose_write_posture,
     ensure_package_logging,
+    is_operator_request,
     platform_middleware,
     private_mode_enabled,
     process_worker_count,
@@ -316,6 +320,23 @@ def operator_whoami(request: Request) -> dict:
 def operator_analytics() -> dict[str, object]:
     """Anonymous aggregate page counts; only an operator can read them."""
     return SITE_ANALYTICS.snapshot()
+
+
+@app.get("/api/ops/audit-log", tags=["system"], dependencies=[Depends(require_operator)])
+def operator_audit_log(
+    limit: int = Query(50, ge=1, le=200),
+    action: str | None = Query(default=None, max_length=80),
+    resource_id: str | None = Query(default=None, max_length=100),
+) -> dict[str, Any]:
+    """Read newest-first entries from the SHA-256 hash-chained audit ledger."""
+    events = list_audit_log_events(limit, action=action, resource_id=resource_id)
+    return {"events": events, "count": len(events)}
+
+
+@app.post("/api/ops/audit-log/verify", tags=["system"], dependencies=[Depends(require_operator)])
+def operator_verify_audit_log() -> dict[str, Any]:
+    """Verify cryptographic hash-chain integrity across the entire audit ledger."""
+    return verify_audit_log_chain()
 
 
 @app.get("/manifest.webmanifest", include_in_schema=False)
@@ -640,8 +661,28 @@ def model_comparison(baseline: str = "legacy", candidate: str = "fair") -> dict:
 
 
 @app.post("/api/gate", tags=["continuous fairness"])
-def fairness_gate(request: FairnessGateRequest) -> dict:
-    return evaluate_fairness_gate(**request.model_dump())
+def fairness_gate(request: FairnessGateRequest, http_request: Request) -> dict:
+    result = evaluate_fairness_gate(**request.model_dump())
+    record_audit_event(
+        action="gate.evaluated",
+        actor_type="operator" if is_operator_request(http_request) else "anonymous",
+        actor_id="operator" if is_operator_request(http_request) else "public-client",
+        resource_id=f"{request.baseline_model}->{request.candidate_model}",
+        request_id=http_request.headers.get("x-request-id"),
+        inputs={
+            "baseline_model": request.baseline_model,
+            "candidate_model": request.candidate_model,
+            "minimum_certificate": request.minimum_certificate,
+            "minimum_resilience": request.minimum_resilience,
+        },
+        outputs={"status": result["status"], "passed": result["passed"]},
+        details={
+            "baseline_model": request.baseline_model,
+            "candidate_model": request.candidate_model,
+            "status": result["status"],
+        },
+    )
+    return result
 
 
 @app.get("/api/filtered", tags=["explainability"])
@@ -727,6 +768,7 @@ def api_mitigate(request: MitigationRequest) -> Any:
 @app.post("/api/upload", tags=["audit"])
 def api_upload(
     request: UploadRequest,
+    http_request: Request,
     access: Annotated[WriteAccess, Depends(require_write_access)],
 ) -> Any:
     # Only an authenticated operator may publish an audit to the shared slot and
@@ -746,6 +788,28 @@ def api_upload(
     )
     if "error" in result:
         return JSONResponse(status_code=422, content=result)
+    if result.get("published") and result.get("audit_id"):
+        record_audit_event(
+            action="audit.published",
+            actor_type="operator",
+            actor_id="operator",
+            resource_id=str(result["audit_id"]),
+            request_id=http_request.headers.get("x-request-id"),
+            inputs={
+                "rows": result["rows"],
+                "attributes": result["attributes_found"],
+            },
+            outputs={
+                "audit_id": result["audit_id"],
+                "grade": result["audit"]["certificate"]["grade"],
+                "score": result["audit"]["certificate"]["total"],
+            },
+            details={
+                "audit_name": result["audit_name"],
+                "rows": result["rows"],
+                "grade": result["audit"]["certificate"]["grade"],
+            },
+        )
     return result
 
 
@@ -779,7 +843,7 @@ def audit_detail(audit_id: str, request: Request) -> dict:
     tags=["audit history"],
     dependencies=[Depends(require_operator)],
 )
-def remove_audit(audit_id: str) -> dict[str, Any]:
+def remove_audit(audit_id: str, http_request: Request) -> dict[str, Any]:
     """Operator-only deletion of one persisted aggregate audit record."""
     if not delete_audit(audit_id):
         raise HTTPException(status_code=404, detail="Audit record not found.")
@@ -787,6 +851,16 @@ def remove_audit(audit_id: str) -> dict[str, Any]:
         active = UPLOADED.get("audit")
         if isinstance(active, dict) and active.get("audit_id") == audit_id:
             UPLOADED.update({"df": None, "metadata": None, "audit": None})
+    record_audit_event(
+        action="audit.deleted",
+        actor_type="operator",
+        actor_id="operator",
+        resource_id=audit_id,
+        request_id=http_request.headers.get("x-request-id"),
+        inputs={"audit_id": audit_id},
+        outputs={"deleted": True},
+        details={"audit_id": audit_id},
+    )
     return {"deleted": True, "audit_id": audit_id}
 
 
@@ -795,11 +869,21 @@ def remove_audit(audit_id: str) -> dict[str, Any]:
     tags=["audit history"],
     dependencies=[Depends(require_operator)],
 )
-def rotate_audit_token(audit_id: str) -> dict[str, Any]:
+def rotate_audit_token(audit_id: str, http_request: Request) -> dict[str, Any]:
     """Operator-only rotation of an audit's per-record bearer token."""
     token, digest = new_audit_access_token()
     if not update_audit_access_digest(audit_id, digest):
         raise HTTPException(status_code=404, detail="Audit record not found.")
+    record_audit_event(
+        action="audit.token.rotated",
+        actor_type="operator",
+        actor_id="operator",
+        resource_id=audit_id,
+        request_id=http_request.headers.get("x-request-id"),
+        inputs={"audit_id": audit_id},
+        outputs={"token_digest_prefix": digest[:12]},
+        details={"audit_id": audit_id},
+    )
     return {
         "ok": True,
         "audit_id": audit_id,
@@ -855,7 +939,27 @@ def _report_inputs(
 @app.post("/api/agent/review", tags=["fairness agent"])
 def agent_review(request: AgentReviewRequest, http_request: Request) -> dict:
     result, chaos_result = _report_inputs(request.model, request.dataset, http_request)
-    return review_audit(result, chaos_result if request.include_chaos else None)
+    review = review_audit(result, chaos_result if request.include_chaos else None)
+    record_audit_event(
+        action="agent.reviewed",
+        actor_type="agent",
+        actor_id=str(review["agent"]["mode"]),
+        resource_id=str(review["review_id"]),
+        request_id=http_request.headers.get("x-request-id"),
+        inputs={
+            "model": request.model,
+            "dataset": request.dataset,
+            "include_chaos": request.include_chaos,
+        },
+        outputs={"review_id": review["review_id"], "disposition": review["disposition"]},
+        details={
+            "model": request.model,
+            "dataset": request.dataset,
+            "disposition": review["disposition"],
+            "finding_count": review["risk_summary"]["total"],
+        },
+    )
+    return review
 
 
 @app.get("/api/evidence", tags=["evidence"])
