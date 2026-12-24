@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -30,6 +31,9 @@ from typing import Any
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
+_STATE_LOCK = threading.Lock()
+_INITIALISED_URLS: set[str] = set()
+_POOLS: dict[tuple[str, int], Any] = {}
 
 
 def database_url() -> str | None:
@@ -41,6 +45,30 @@ def database_url() -> str | None:
 def postgres_enabled() -> bool:
     """Whether the operator opted into the PostgreSQL adapter."""
     return (os.getenv("CHAOSHIRE_DB_BACKEND") or "").strip().lower() == "postgres"
+
+
+def pool_max_connections() -> int:
+    """Optional bounded connection pool size (``CHAOSHIRE_PG_POOL_MAX``, default 0 = off)."""
+    raw = (os.getenv("CHAOSHIRE_PG_POOL_MAX") or "").strip()
+    if not raw:
+        return 0
+    try:
+        return max(0, min(100, int(raw)))
+    except ValueError:
+        return 0
+
+
+def close_pools() -> None:
+    """Close any active PostgreSQL pools and clear the schema-initialisation cache."""
+    with _STATE_LOCK:
+        pools = list(_POOLS.values())
+        _POOLS.clear()
+        _INITIALISED_URLS.clear()
+    for pool in pools:
+        try:
+            pool.closeall()
+        except Exception:
+            logger.warning("closing PostgreSQL connection pool failed", exc_info=False)
 
 
 def _require_psycopg2():
@@ -56,15 +84,50 @@ def _require_psycopg2():
         ) from error
 
 
+def _get_pool(url: str, max_conn: int) -> Any:
+    key = (url, max_conn)
+    with _STATE_LOCK:
+        pool = _POOLS.get(key)
+        if pool is None:
+            import psycopg2.pool  # type: ignore[import-untyped]
+
+            pool = psycopg2.pool.ThreadedConnectionPool(1, max_conn, dsn=url, connect_timeout=5)
+            _POOLS[key] = pool
+        return pool
+
+
 @contextmanager
 def connect() -> Iterator[Any]:
-    """Yield a psycopg2 connection with autocommit off; roll back on error."""
+    """Yield a psycopg2 connection with autocommit off; roll back on error.
+
+    When ``CHAOSHIRE_PG_POOL_MAX`` is set to a positive integer, connections are
+    borrowed from a bounded ``ThreadedConnectionPool``; otherwise each call
+    opens and closes a direct connection.
+    """
     psycopg2, _ = _require_psycopg2()
     url = database_url()
     if not url:
         raise RuntimeError(
             "CHAOSHIRE_DB_BACKEND=postgres requires CHAOSHIRE_DATABASE_URL to be set."
         )
+    max_conn = pool_max_connections()
+    if max_conn > 0:
+        pool = _get_pool(url, max_conn)
+        connection = pool.getconn()
+        broken = False
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            broken = True
+            try:
+                connection.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            pool.putconn(connection, close=broken)
+        return
     connection = psycopg2.connect(url, connect_timeout=5)
     try:
         yield connection
@@ -74,6 +137,16 @@ def connect() -> Iterator[Any]:
         raise
     finally:
         connection.close()
+
+
+def _ensure_initialised() -> None:
+    """Initialise the PostgreSQL schema once per configured connection URL."""
+    url = database_url()
+    if url:
+        with _STATE_LOCK:
+            if url in _INITIALISED_URLS:
+                return
+    initialise_database()
 
 
 def initialise_database() -> None:
@@ -103,6 +176,10 @@ def initialise_database() -> None:
                 "CREATE INDEX IF NOT EXISTS idx_audit_runs_created_at "
                 "ON audit_runs(created_at DESC)"
             )
+    url = database_url()
+    if url:
+        with _STATE_LOCK:
+            _INITIALISED_URLS.add(url)
 
 
 def save_audit(
@@ -113,7 +190,7 @@ def save_audit(
     access_token_hash: str | None = None,
 ) -> str:
     """Persist aggregate results and return a stable public audit ID."""
-    initialise_database()
+    _ensure_initialised()
     audit_id = f"AUD-{uuid4().hex[:12].upper()}"
     created_at = datetime.now(UTC).isoformat()
     result["audit_id"] = audit_id
@@ -151,7 +228,7 @@ def save_audit(
 
 
 def list_audits(limit: int = 50) -> list[dict[str, Any]]:
-    initialise_database()
+    _ensure_initialised()
     safe_limit = max(1, min(limit, 100))
     with connect() as connection:
         with connection.cursor() as cursor:
@@ -183,7 +260,7 @@ def list_audits(limit: int = 50) -> list[dict[str, Any]]:
 
 
 def get_audit(audit_id: str) -> dict[str, Any] | None:
-    initialise_database()
+    _ensure_initialised()
     with connect() as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT result_json FROM audit_runs WHERE id = %s", (audit_id,))
@@ -191,9 +268,30 @@ def get_audit(audit_id: str) -> dict[str, Any] | None:
     return json.loads(row[0]) if row else None
 
 
+def delete_audit(audit_id: str) -> bool:
+    """Delete one persisted aggregate audit record. Returns True if a row was removed."""
+    _ensure_initialised()
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM audit_runs WHERE id = %s", (audit_id,))
+            return bool(cursor.rowcount and cursor.rowcount > 0)
+
+
+def update_audit_access_digest(audit_id: str, access_token_hash: str | None) -> bool:
+    """Replace or clear the stored token digest for an audit. Returns True if updated."""
+    _ensure_initialised()
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE audit_runs SET access_token_hash = %s WHERE id = %s",
+                (access_token_hash, audit_id),
+            )
+            return bool(cursor.rowcount and cursor.rowcount > 0)
+
+
 def audit_access_digest(audit_id: str) -> str | None:
     """Stored token digest for one audit, or ``None`` when unset/missing."""
-    initialise_database()
+    _ensure_initialised()
     with connect() as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT access_token_hash FROM audit_runs WHERE id = %s", (audit_id,))

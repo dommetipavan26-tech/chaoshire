@@ -21,6 +21,27 @@ from typing import Any
 from uuid import uuid4
 
 _SQLITE_WAL_LOCK = Lock()
+_INIT_LOCK = Lock()
+_INITIALISED_SQLITE: set[str] = set()
+
+
+def reset_initialised_cache() -> None:
+    """Clear the per-path schema-initialisation cache (used in tests)."""
+    with _INIT_LOCK:
+        _INITIALISED_SQLITE.clear()
+
+
+def _ensure_initialised() -> None:
+    """Initialise the SQLite schema once per resolved file path."""
+    path = database_path()
+    if path == ":memory:":
+        initialise_database()
+        return
+    resolved = str(Path(path).resolve())
+    with _INIT_LOCK:
+        if resolved in _INITIALISED_SQLITE and Path(path).is_file():
+            return
+    initialise_database()
 
 
 def _ensure_wal(connection: sqlite3.Connection, path: str) -> None:
@@ -103,6 +124,10 @@ def initialise_database() -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_audit_runs_created_at ON audit_runs(created_at DESC)"
         )
+    path = database_path()
+    if path != ":memory:":
+        with _INIT_LOCK:
+            _INITIALISED_SQLITE.add(str(Path(path).resolve()))
 
 
 def save_audit(
@@ -122,7 +147,7 @@ def save_audit(
         from .repository_postgres import save_audit as _pg_save
 
         return _pg_save(result, name, configuration, source, access_token_hash=access_token_hash)
-    initialise_database()
+    _ensure_initialised()
     audit_id = f"AUD-{uuid4().hex[:12].upper()}"
     created_at = datetime.now(UTC).isoformat()
     result["audit_id"] = audit_id
@@ -163,7 +188,7 @@ def list_audits(limit: int = 50) -> list[dict[str, Any]]:
         from .repository_postgres import list_audits as _pg_list
 
         return _pg_list(limit)
-    initialise_database()
+    _ensure_initialised()
     safe_limit = max(1, min(limit, 100))
     with connect() as connection:
         rows = connection.execute(
@@ -202,12 +227,39 @@ def get_audit(audit_id: str) -> dict[str, Any] | None:
         from .repository_postgres import get_audit as _pg_get
 
         return _pg_get(audit_id)
-    initialise_database()
+    _ensure_initialised()
     with connect() as connection:
         row = connection.execute(
             "SELECT result_json FROM audit_runs WHERE id = ?", (audit_id,)
         ).fetchone()
     return json.loads(row["result_json"]) if row else None
+
+
+def delete_audit(audit_id: str) -> bool:
+    """Delete one persisted aggregate audit record. Returns True if a row was removed."""
+    if _postgres_active():
+        from .repository_postgres import delete_audit as _pg_delete
+
+        return _pg_delete(audit_id)
+    _ensure_initialised()
+    with connect() as connection:
+        cursor = connection.execute("DELETE FROM audit_runs WHERE id = ?", (audit_id,))
+        return cursor.rowcount > 0
+
+
+def update_audit_access_digest(audit_id: str, access_token_hash: str | None) -> bool:
+    """Replace or clear the stored token digest for an audit. Returns True if updated."""
+    if _postgres_active():
+        from .repository_postgres import update_audit_access_digest as _pg_update_digest
+
+        return _pg_update_digest(audit_id, access_token_hash)
+    _ensure_initialised()
+    with connect() as connection:
+        cursor = connection.execute(
+            "UPDATE audit_runs SET access_token_hash = ? WHERE id = ?",
+            (access_token_hash, audit_id),
+        )
+        return cursor.rowcount > 0
 
 
 def audit_access_digest(audit_id: str) -> str | None:
@@ -216,7 +268,7 @@ def audit_access_digest(audit_id: str) -> str | None:
         from .repository_postgres import audit_access_digest as _pg_digest
 
         return _pg_digest(audit_id)
-    initialise_database()
+    _ensure_initialised()
     with connect() as connection:
         row = connection.execute(
             "SELECT access_token_hash FROM audit_runs WHERE id = ?", (audit_id,)

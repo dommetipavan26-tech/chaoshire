@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .agent import review_audit
@@ -22,6 +23,7 @@ from .models import build_decisions, get_model
 from .pdf_reporting import render_pdf_report
 from .quality import evaluate_fairness_gate
 from .reporting import render_html_report
+from .services import upload_decisions
 
 #: Default destination for the protected-attribute contrast report. Under
 #: ``reports/generated/``, which .gitignore already excludes: the fit is a
@@ -92,6 +94,46 @@ def build_parser() -> argparse.ArgumentParser:
     )
     evidence.add_argument("--model", choices=["legacy", "fair", "trained"], default="legacy")
     evidence.add_argument("--output", default="chaoshire-evidence.json")
+    csv_audit = commands.add_parser(
+        "audit", help="Audit a local CSV of model decisions without starting the server"
+    )
+    csv_audit.add_argument("--csv", required=True, help="Path to a UTF-8 CSV file of decisions")
+    csv_audit.add_argument("--name", default=None, help="Display label for the audit")
+    csv_audit.add_argument("--decision-column", default="decision")
+    csv_audit.add_argument(
+        "--favorable",
+        default=None,
+        help="Comma-separated favorable decision values (e.g. '1,true,advance')",
+    )
+    csv_audit.add_argument("--qualification-column", default=None)
+    csv_audit.add_argument(
+        "--qualified",
+        default=None,
+        help="Comma-separated qualified label values (e.g. '1,true,qualified')",
+    )
+    csv_audit.add_argument(
+        "--protected-attributes",
+        default=None,
+        help="Comma-separated protected attribute column names",
+    )
+    csv_audit.add_argument("--candidate-id-column", default="candidate_id")
+    csv_audit.add_argument("--min-group-size", type=int, default=30)
+    csv_audit.add_argument("--format", choices=["json", "html", "pdf"], default="json")
+    csv_audit.add_argument(
+        "--output", default=None, help="Output file path (stdout for JSON when omitted)"
+    )
+    csv_audit.add_argument(
+        "--min-certificate",
+        type=int,
+        default=None,
+        help="Optional CI gate: exit 1 if the fairness risk score is below this floor",
+    )
+    csv_audit.add_argument(
+        "--min-di",
+        type=_unit_interval,
+        default=None,
+        help="Optional CI gate: exit 1 if the worst disparate impact is below this floor",
+    )
     train = commands.add_parser("train", help="Re-fit or verify the pinned trained-model artifact")
     train.add_argument("--write", action="store_true", help="rewrite the pinned artifact")
     train.add_argument(
@@ -277,6 +319,66 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(result, indent=2))
         return 0 if result["passed"] else 1
+    if args.command == "audit":
+        csv_path = Path(args.csv)
+        if not csv_path.is_file():
+            print(json.dumps({"error": f"CSV file not found: {csv_path}"}), file=sys.stderr)
+            return 2
+        favorable = (
+            [v.strip() for v in args.favorable.split(",") if v.strip()] if args.favorable else None
+        )
+        qualified = (
+            [v.strip() for v in args.qualified.split(",") if v.strip()] if args.qualified else None
+        )
+        protected = (
+            [v.strip() for v in args.protected_attributes.split(",") if v.strip()]
+            if args.protected_attributes
+            else None
+        )
+        payload = upload_decisions(
+            csv_text=csv_path.read_text(encoding="utf-8"),
+            audit_name=args.name or csv_path.stem,
+            decision_column=args.decision_column,
+            favorable_values=favorable,
+            qualification_column=args.qualification_column,
+            qualified_values=qualified,
+            protected_attributes=protected,
+            candidate_id_column=args.candidate_id_column,
+            minimum_group_size=args.min_group_size,
+            publish=False,
+        )
+        if "error" in payload:
+            print(json.dumps(payload, indent=2), file=sys.stderr)
+            return 2
+        audit_result = payload["audit"]
+        if args.format == "pdf":
+            if not args.output:
+                parser.error("--output is required when --format pdf is used")
+            Path(args.output).write_bytes(render_pdf_report(audit_result, None))
+            print(f"Wrote {args.output}")
+        elif args.format == "html":
+            rendered = render_html_report(audit_result, None)
+            if args.output:
+                Path(args.output).write_text(rendered, encoding="utf-8")
+                print(f"Wrote {args.output}")
+            else:
+                print(rendered)
+        else:
+            serialized = json.dumps(payload, indent=2)
+            if args.output:
+                Path(args.output).write_text(serialized + "\n", encoding="utf-8")
+                print(f"Wrote {args.output}")
+            else:
+                print(serialized)
+        failed = False
+        if args.min_certificate is not None:
+            if audit_result["certificate"]["total"] < args.min_certificate:
+                failed = True
+        if args.min_di is not None:
+            wdi = worst_disparate_impact(audit_result)
+            if wdi is None or wdi["disparate_impact"] < args.min_di:
+                failed = True
+        return 1 if failed else 0
     if args.command == "train":
         study_modes = sum(
             bool(value)

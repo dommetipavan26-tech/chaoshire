@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import __version__
 from .adapters import adapter_catalog, find_remote_adapter, remote_adapters_from_env
 from .agent import review_audit
+from .audit_access import new_audit_access_token
 from .build_info import SERVICE_WORKER_CACHE, build_info
 from .chaos import run_chaos_suite
 from .config import FAIRNESS_THRESHOLDS
@@ -69,7 +70,14 @@ from .platform import (
 )
 from .quality import compare_models, evaluate_fairness_gate
 from .reporting import render_html_report
-from .repository import get_audit, initialise_database, list_audits
+from .repository import (
+    delete_audit,
+    get_audit,
+    initialise_database,
+    list_audits,
+    update_audit_access_digest,
+)
+from .repository_postgres import close_pools
 from .schemas import (
     AgentReviewRequest,
     AppealRequest,
@@ -94,6 +102,7 @@ from .services import (
     uploaded_audit,
 )
 from .site import SITE_ANALYTICS, css_version, html_version, js_version, public_origin, site_html
+from .state import UPLOADED, UPLOADED_LOCK
 
 #: Upstream failure detail is logged, never echoed into a response body.
 logger = logging.getLogger(__name__)
@@ -208,6 +217,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await asyncio.to_thread(shutdown_log_shipping)
+        await asyncio.to_thread(close_pools)
 
 
 app = FastAPI(
@@ -762,6 +772,43 @@ def audit_detail(audit_id: str, request: Request) -> dict:
     if result is None:
         raise HTTPException(status_code=404, detail="Audit record not found.")
     return result
+
+
+@app.delete(
+    "/api/audits/{audit_id}",
+    tags=["audit history"],
+    dependencies=[Depends(require_operator)],
+)
+def remove_audit(audit_id: str) -> dict[str, Any]:
+    """Operator-only deletion of one persisted aggregate audit record."""
+    if not delete_audit(audit_id):
+        raise HTTPException(status_code=404, detail="Audit record not found.")
+    with UPLOADED_LOCK:
+        active = UPLOADED.get("audit")
+        if isinstance(active, dict) and active.get("audit_id") == audit_id:
+            UPLOADED.update({"df": None, "metadata": None, "audit": None})
+    return {"deleted": True, "audit_id": audit_id}
+
+
+@app.post(
+    "/api/audits/{audit_id}/token",
+    tags=["audit history"],
+    dependencies=[Depends(require_operator)],
+)
+def rotate_audit_token(audit_id: str) -> dict[str, Any]:
+    """Operator-only rotation of an audit's per-record bearer token."""
+    token, digest = new_audit_access_token()
+    if not update_audit_access_digest(audit_id, digest):
+        raise HTTPException(status_code=404, detail="Audit record not found.")
+    return {
+        "ok": True,
+        "audit_id": audit_id,
+        "audit_access_token": token,
+        "note": (
+            "Any previous access token for this audit is now invalid. Save this "
+            "token now — it is shown only once and only its SHA-256 digest is stored."
+        ),
+    }
 
 
 @app.get("/api/audit/export", response_class=JSONResponse, tags=["audit"])
