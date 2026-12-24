@@ -1,0 +1,4 @@
+# Enforce LF line endings across platforms so byte-hashed artifacts
+# (e.g. chaoshire/artifacts/trained_model.json) and static web assets
+# remain identical on Windows and Linux.
+* text=auto eol=lf

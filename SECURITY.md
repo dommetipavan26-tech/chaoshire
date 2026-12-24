@@ -78,15 +78,21 @@ as a config flag. `scripts/probe_xff.py` automates that probe.
   `" onerror="…` and confirms it renders as inert text.
 - Server-rendered HTML and PDF reports escape through `html.escape(quote=True)`
   and a PDF string escaper that neutralises `\`, `(` and `)`.
-- **Exception text never reaches a response body.** Remote-connector failures
-  return `502` with the failure category and the exception *class* as `reason`;
-  CSV parse failures return `422` with `(ParserError)`-style class names. Upstream
-  exceptions routinely embed the request URL, proxy configuration or a credential
-  fragment, and pandas parser messages can quote buffer contents, so the full text
-  is written to the server log instead, where an operator can still read it.
-  `tests/infrastructure/test_security_connectors.py` asserts that a connector exception carrying
-  `https://operator:sk-live-SUPERSECRET@…?token=abc123` produces a body containing
-  none of those fragments while the log contains all of them.
+- `pip-audit` runs in `.github/workflows/security.yml` against all three constraint
+  files (`py311`, `py312`, `py313`). Currently `CVE-2026-137940` (`pillow==13.0.0`)
+  carries a narrow, documented `--ignore-vuln` waiver because no upstream fix is
+  published yet and Pillow is strictly an offline maintenance dependency
+  (`requirements-maintenance.txt`, never installed in the runtime image or app).
+  Remove that waiver as soon as a patched Pillow release is available.
+- **Exception text never reaches a response body — and credential-bearing connector exceptions never reach logs either.** Remote-connector failures
+  return `502` with the failure category and the exception *class* as `reason`,
+  and server logs record only the model identifier and exception class (never the
+  raw upstream exception text, which can embed URLs, proxy settings, or
+  credential fragments). CSV parse failures return `422` with
+  `(ParserError)`-style class names while logging the parser detail server-side.
+  `tests/infrastructure/test_security_connectors.py` asserts that a connector
+  exception carrying `https://operator:sk-live-SUPERSECRET@…?token=abc123` leaks
+  none of those fragments into either the HTTP response body or the server log.
 - Styles live in a same-origin, content-versioned stylesheet; dynamic values use
   DOM CSSOM properties rather than static inline `style` attributes. The CSP
   forbids `style-src 'unsafe-inline'`.

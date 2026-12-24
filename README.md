@@ -6,7 +6,7 @@
 
 > Netflix breaks its own servers to find weaknesses before customers do. ChaosHire applies the same idea to automated hiring decisions: stress the model safely before unfair behavior affects real candidates.
 
-> **Visual note:** the landing/dashboard screenshots under `docs/portfolio/assets/` were recaptured from the current source with `scripts/capture_portfolio.py` (TalentFit v4, six Chaos Lab experiments, 529 tests) and are current design captures; historical redesign before/after shots in the same folder remain historical.
+> **Visual note:** the landing/dashboard screenshots under `docs/portfolio/assets/` were recaptured from the current source with `scripts/capture_portfolio.py` (TalentFit v4, six Chaos Lab experiments, 537 tests) and are current design captures; historical redesign before/after shots in the same folder remain historical.
 
 ChaosHire is an open-source fairness-auditing prototype for hiring models. It combines
 group-fairness metrics with controlled counterfactual experiments, candidate-level
@@ -78,8 +78,9 @@ All results are synthetic only, not findings about real employers or applicants.
   [42 U.S.C. § 2000e-2(l)](https://www.law.cornell.edu/uscode/text/42/2000e-2)) and is
   only available as a refused-by-default research contrast
 - Pluggable decision-adapter contract — audit CSV outcomes without exposing model
-  weights — plus named audit IDs, per-audit access tokens for published records,
-  and SQLite/PostgreSQL aggregate history
+  weights — plus named audit IDs, per-audit access tokens (with operator-only
+  deletion and token rotation), and SQLite/PostgreSQL aggregate history (with
+  optional PostgreSQL connection pooling)
 - Model-version comparison and CI/CD fairness release gates over frozen synthetic
   baseline/stress populations, with bootstrap uncertainty, tail metrics, explicit
   accuracy/recall/FPR/four-fifths limits, Pareto and global-cutoff sensitivity reports;
@@ -144,7 +145,7 @@ python -m pytest -q
 
 GitHub Actions runs linting, type checking, the trained-model drift check, and the test
 suite on Python 3.11, 3.12, and 3.13, with a separate browser workflow. The **current source
-baseline**, measured locally, contains **529 tests with 96.3% package coverage**; the
+baseline**, measured locally, contains **537 tests with 95.7% package coverage**; the
 quality gate requires a 90% minimum and the tagged release may lag this revision.
 `chaoshire/build_info.py` is the single source of truth for every number this README
 quotes, and `scripts/check_build_info.py` re-derives the test and coverage figures from
@@ -170,6 +171,11 @@ compatible synthetic sample is served at `/api/sample.csv`.
 ### CLI: gates, reports, and evidence
 
 ```bash
+# Audit a local CSV of model decisions directly from the shell or CI
+python -m chaoshire audit --csv decisions.csv \
+  --decision-column outcome --favorable advance \
+  --protected-attributes region --min-di 0.80
+
 # exits 0 when the candidate passes, 1 when the release must be blocked
 python -m chaoshire gate --baseline legacy --candidate trained \
   --min-certificate 75 --min-resilience 80 --min-di 0.80 --min-accuracy 0.80
