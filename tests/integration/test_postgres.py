@@ -168,3 +168,67 @@ def test_anonymous_upload_never_creates_database_history(postgres_schema):
     assert response.status_code == 200
     assert response.json()["published"] is False
     assert repo.list_audits() == []
+
+
+def test_delete_and_token_rotation_persist_in_postgres(postgres_schema):
+    text = "candidate_id,gender,decision,qualified\n" + "\n".join(
+        f"FAKE-{i},{'F' if i < 40 else 'M'},{i % 2},true" for i in range(80)
+    )
+    uploaded = operator_client().post(
+        "/api/upload",
+        json={
+            "csv": text,
+            "audit_name": "PG lifecycle",
+            "protected_attributes": ["gender"],
+        },
+    )
+    assert uploaded.status_code == 200
+    audit_id = uploaded.json()["audit_id"]
+    old_token = uploaded.json()["audit_access_token"]
+
+    rotated = operator_client().post(f"/api/audits/{audit_id}/token")
+    assert rotated.status_code == 200
+    new_token = rotated.json()["audit_access_token"]
+    assert new_token != old_token
+
+    public = TestClient(app)
+    assert (
+        public.get(
+            f"/api/audits/{audit_id}", headers={"X-Audit-Access-Token": old_token}
+        ).status_code
+        == 401
+    )
+    assert (
+        public.get(
+            f"/api/audits/{audit_id}", headers={"X-Audit-Access-Token": new_token}
+        ).status_code
+        == 200
+    )
+    assert pg.update_audit_access_digest("AUD-MISSING", "deadbeef") is False
+
+    deleted = operator_client().delete(f"/api/audits/{audit_id}")
+    assert deleted.status_code == 200
+    assert pg.get_audit(audit_id) is None
+    assert pg.delete_audit(audit_id) is False
+
+
+def test_pooled_postgres_connections_commit_rollback_and_close(postgres_schema, monkeypatch):
+    monkeypatch.delenv("CHAOSHIRE_PG_POOL_MAX", raising=False)
+    assert pg.pool_max_connections() == 0
+    monkeypatch.setenv("CHAOSHIRE_PG_POOL_MAX", "not-a-number")
+    assert pg.pool_max_connections() == 0
+    monkeypatch.setenv("CHAOSHIRE_PG_POOL_MAX", "4")
+    assert pg.pool_max_connections() == 4
+    pg.close_pools()
+    try:
+        identifier = pg.save_audit(sample_result(), "Pooled audit", CONFIG)
+        assert pg.get_audit(identifier) is not None
+        assert pg.audit_access_digest(identifier) is None
+        with pytest.raises(RuntimeError, match="pooled rollback"):
+            with pg.connect() as conn, conn.cursor() as cursor:
+                cursor.execute("DELETE FROM audit_runs WHERE id = %s", (identifier,))
+                raise RuntimeError("pooled rollback")
+        assert pg.get_audit(identifier) is not None
+    finally:
+        pg.close_pools()
+        monkeypatch.delenv("CHAOSHIRE_PG_POOL_MAX", raising=False)

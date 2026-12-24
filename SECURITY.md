@@ -78,6 +78,12 @@ as a config flag. `scripts/probe_xff.py` automates that probe.
   `" onerror="…` and confirms it renders as inert text.
 - Server-rendered HTML and PDF reports escape through `html.escape(quote=True)`
   and a PDF string escaper that neutralises `\`, `(` and `)`.
+- `pip-audit` runs in `.github/workflows/security.yml` against all three constraint
+  files (`py311`, `py312`, `py313`). Currently `CVE-2026-137940` (`pillow==13.0.0`)
+  carries a narrow, documented `--ignore-vuln` waiver because no upstream fix is
+  published yet and Pillow is strictly an offline maintenance dependency
+  (`requirements-maintenance.txt`, never installed in the runtime image or app).
+  Remove that waiver as soon as a patched Pillow release is available.
 - **Exception text never reaches a response body — and credential-bearing connector exceptions never reach logs either.** Remote-connector failures
   return `502` with the failure category and the exception *class* as `reason`,
   and server logs record only the model identifier and exception class (never the
