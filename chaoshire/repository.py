@@ -124,6 +124,28 @@ def initialise_database() -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_audit_runs_created_at ON audit_runs(created_at DESC)"
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS audit_events (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_id TEXT UNIQUE NOT NULL,
+                timestamp TEXT NOT NULL,
+                request_id TEXT,
+                actor_type TEXT NOT NULL,
+                actor_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                resource_id TEXT,
+                input_hash TEXT NOT NULL,
+                output_hash TEXT NOT NULL,
+                details_json TEXT NOT NULL,
+                prev_hash TEXT NOT NULL,
+                entry_hash TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_audit_events_action ON audit_events(action)"
+        )
     path = database_path()
     if path != ":memory:":
         with _INIT_LOCK:
