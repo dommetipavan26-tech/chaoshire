@@ -83,7 +83,7 @@ nav button.on{color:var(--txt);border-bottom-color:var(--brass)}
 main{padding:22px 28px 36px;max-width:1120px;margin:0 auto}
 .tab-heading{font-size:32px;line-height:1.15;margin:0 0 16px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 
-.grid{display:grid;gap:14px;align-items:start}
+.grid{display:grid;gap:14px;align-items:stretch}
 .g4{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
 .grid>*{min-width:0}
@@ -93,7 +93,7 @@ main{padding:22px 28px 36px;max-width:1120px;margin:0 auto}
 .stat-num{font-size:32px;line-height:1.1;color:var(--txt)}
 .dim{color:var(--dim);font-size:13.5px}
 
-.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:0;font:600 13px/1.5 var(--sans);border:1px solid transparent}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:0;font:600 12.5px/1.5 var(--sans);border:1px solid transparent}
 .ok{background:#3a3228;color:#f3ebdf;border-color:#5a4c3c}
 .bad{background:#3d241f;color:#ee7d6a;border-color:#6b3a32}
 .warn{background:#3a2e1c;color:#e6b56a;border-color:#6b5430}
@@ -199,7 +199,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .flex-col{flex:1 1 auto;min-width:0;width:100%}
 .score-basis{margin-top:8px}
 .flex-col>.chip{margin-top:8px}
-.flex-row{display:flex;gap:8px;flex-wrap:wrap}
+.flex-row{display:flex;gap:6px;flex-wrap:wrap}
 .flex-row-between{display:flex;justify-content:space-between;gap:10px;align-items:start;flex-wrap:wrap}
 .flex-row-center{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .row-mt{margin-top:10px}
@@ -258,6 +258,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .demo-step{margin-bottom:12px}
 .demo-step-title{margin-top:8px}
 .agent-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.agent-head>div{flex:1 1 260px;min-width:0}
+.agent-head>.chip{flex:none}
 .agent-dim{font-size:13px}
 .agent-finding-title{margin-top:8px}
 .agent-evidence{margin-top:8px;font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
@@ -350,7 +352,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Night Ledger: matte editorial layout with restrained rounding and tactile press feedback. */
 html,body{background:var(--bg)}
 body{border-top-color:var(--brass)}
-header,nav,.audit-strip,footer{background:transparent}
+header,nav,.audit-strip,footer{background:transparent;max-width:1120px;margin:0 auto}
 header,.audit-strip{border-bottom-color:var(--line)}
 nav{gap:6px;padding-top:8px;padding-bottom:8px;border-bottom-color:var(--line)}
 nav button{border:1px solid transparent;border-radius:var(--radius);padding:9px 14px;transition:background .18s ease,color .18s ease,border-color .18s ease}

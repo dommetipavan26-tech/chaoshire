@@ -51,3 +51,15 @@ def test_js_wires_v26_endpoints_without_agent_overclaim() -> None:
     assert "Review Agent" not in JS
     assert "not an AI agent" in JS
     assert "no AI agent or language model is involved" in JS
+
+
+def test_layout_alignment_and_finding_formatting() -> None:
+    assert (
+        "header,nav,.audit-strip,footer{background:transparent;max-width:1120px;margin:0 auto}"
+        in CSS
+    )
+    assert ".agent-head>div{flex:1 1 260px;min-width:0}" in CSS
+    assert ".grid{display:grid;gap:14px;align-items:stretch}" in CSS
+    assert "const fmtVal=" in JS
+    assert "JSON.stringify(f.threshold)" not in JS
+    assert '<div class="bar badbar">' in JS
