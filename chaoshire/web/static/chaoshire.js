@@ -28,7 +28,7 @@ const chipFor=(ok,label)=>ok===null?`<span class="chip warn">${label}: n/a</span
 // (149 rows but 19 qualified in the UCI Adult race attribute). Those cells are
 // excluded from the equal-opportunity gap, and the exclusion is labelled here
 // instead of being visible only in the JSON.
-const tprNote=g=>g.tpr===null?'':(g.low_qualified_n?`, TPR ${pc(g.tpr)} (from ${g.qualified_count} qualified — excluded from ΔEqOpp)`:', TPR '+pc(g.tpr));
+const tprNote=g=>g.tpr===null?'':(g.low_qualified_n?`, TPR ${pc(g.tpr)} (from ${g.qualified_count} qualified; excluded from ΔEqOpp)`:', TPR '+pc(g.tpr));
 const gradeColor=g=>({A:'var(--txt)',B:'var(--txt)',C:'var(--amber)',D:'var(--amber)',F:'var(--rose)'}[g]||'var(--txt)');
 const vChip=v=>`<span class="chip ${v==='PASS'?'ok':v==='WARN'?'warn':'bad'}">${esc(v==='PASS'?'Pass':v==='FAIL'?'Fail':v)}</span>`;
 const svg=d=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
@@ -166,8 +166,12 @@ function renderModelSel(){
     return `<button type="button" class="mbtn ${m.id===MODEL?'on':''}" data-m="${esc(m.id)}" data-grade="${esc(d.grade)}" aria-pressed="${m.id===MODEL}"><span class="mname"><span class="mshort">${esc(shown)}</span>${version?` <span class="mver">${esc(version)}</span>`:''}</span><span class="mgrade">${esc(d.score)}</span><span class="mrole">${esc(d.role||'')}</span><span class="mcheck" aria-hidden="true">${m.id===MODEL?ICO_CHECK:''}</span></button>`;
   }).join('');
 }
+const agentIntro=()=>'<div class="card"><h3>Fairness Review</h3><p class="dim">Open this tab to generate a transparent, evidence-linked review. Deterministic rules only: no AI agent or language model is involved.</p></div>';
 $('#modelsel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;MODEL=b.dataset.m;renderModelSel();renderHomeModel();
-  loadOverview();$('#tab-chaos').innerHTML=chaosIntro();$('#tab-filtered').innerHTML='<p class="dim">Open this tab to load…</p>';$('#tab-mitigations').innerHTML=mitHTML();});
+  loadOverview();$('#tab-chaos').innerHTML=chaosIntro();
+  if(currentSection==='filtered')loadFiltered();else $('#tab-filtered').innerHTML='<p class="dim">Open this tab to load…</p>';
+  $('#tab-mitigations').innerHTML=mitHTML();
+  if(currentSection==='agent')loadAgent();else $('#tab-agent').innerHTML=agentIntro();});
 
 
 /* ---------------- INTERACTIVE CHARTS ---------------- */
@@ -215,7 +219,7 @@ function renderFairnessChart(){
   }));
   const metricLabel=metric==='selection_rate'?'Selection rate':'True-positive rate';
   host.innerHTML=barChartSVG(rows,1)
-    +`<div class="dim">Disparate impact for ${esc(attrTitle[at.attribute]||at.attribute)}: <b>${esc(at.disparate_impact)}</b> (four-fifths threshold 0.80). Bars are cream at or above 80% of the highest group rate, clay below it.</div>`
+    +`<div class="dim">Disparate impact for ${esc(attrTitle[at.attribute]||at.attribute)}: <b>${esc(at.disparate_impact)}</b> (four-fifths threshold 0.80). Bars are brass at or above 80% of the highest group rate, clay below it.</div>`
     +chartDataTable(rows,metricLabel);
   document.querySelectorAll('[data-chart-metric]').forEach(b=>{
     const on=b.dataset.chartMetric===metric;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
@@ -291,6 +295,7 @@ async function loadOverview(dataset='demo'){
     html+='</div>';
   }
   html+=`<div class="dim row-mt-lg">95% intervals use the Wilson method. Significance indicators are exploratory, not proof of causation. Thresholds: disparate impact at least 0.80, parity gap at most 0.10, equal-opportunity gap at most 0.10.${MODEL==='legacy'?' Switch the model under audit to MeritFirst v2 to see a cleaner audit.':''}</div>`;
+  if(dataset==='demo')html+=`<div id="kg-proxy-panel" class="card card-mt"><h3>Proxy paths (Knowledge Graph)</h3><p class="dim">Inspecting direct and multi-hop proxy paths…</p></div>`;
   // An anonymous audit exists only in this page. The server's dataset=uploaded
   // slot is a different, operator-published audit (or a 404), never this one.
   const localUpload=dataset==='uploaded'&&!a.audit_id;
@@ -300,6 +305,7 @@ async function loadOverview(dataset='demo'){
   applyDataStyles(s);
   CHART_STATE={attribute:a.attributes[0]?.attribute||null,metric:'selection_rate'};
   renderFairnessChart();
+  if(dataset==='demo')loadProxyPaths(MODEL);
   const chartSel=s.querySelector('#chart-attribute');
   if(chartSel)chartSel.addEventListener('change',()=>{CHART_STATE.attribute=chartSel.value;renderFairnessChart();});
   s.querySelectorAll('[data-chart-metric]').forEach(b=>b.addEventListener('click',()=>{CHART_STATE.metric=b.dataset.chartMetric;renderFairnessChart();}));
@@ -309,6 +315,27 @@ async function loadOverview(dataset='demo'){
     document.body.appendChild(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
+}
+
+async function loadProxyPaths(model){
+  const host=$('#kg-proxy-panel');
+  if(!host)return;
+  try{
+    const g=await jget(`/api/graph/proxy-paths?model=${encodeURIComponent(model)}&max_hops=3`);
+    if(MODEL!==model||!$('#kg-proxy-panel'))return;
+    const problem=problemOf(g);
+    if(problem||!Array.isArray(g?.paths)){
+      host.innerHTML=`<h3>Proxy paths (Knowledge Graph)</h3><p class="dim">${esc(problem||'Proxy-path analysis is unavailable.')}</p>`;
+      return;
+    }
+    const top=g.paths.slice(0,5);
+    const body=top.length
+      ?`<div class="kg-path-list">${top.map(p=>{const kindChip=p.direct_protected?'<span class="chip bad">direct</span>':'<span class="chip warn">proxy</span>';return `<div class="kg-path-item"><div class="kg-path-head">${kindChip}<span class="chip info">${esc(p.hops)} hop${p.hops===1?'':'s'}</span><span class="dim">risk ${esc(Number(p.path_risk).toFixed(4))}</span></div><div class="kg-chain">${esc(p.explanation)}</div></div>`;}).join('')}</div>`
+      :'<p class="dim">No direct protected-attribute or weighted proxy paths above risk floor.</p>';
+    host.innerHTML=`<h3>Proxy paths (Knowledge Graph)</h3><p class="dim">Direct and multi-hop links from model features to protected attributes across the synthetic audit graph.</p><div class="kg-summary"><span class="chip info">${esc(g.path_count)} total</span><span class="chip bad">${esc(g.direct_protected_paths)} direct</span><span class="chip warn">${esc(g.indirect_proxy_paths)} indirect proxy</span></div>${body}`;
+  }catch(_){
+    if(MODEL===model&&$('#kg-proxy-panel'))host.innerHTML='<h3>Proxy paths (Knowledge Graph)</h3><p class="dim">Proxy-path analysis is unavailable.</p>';
+  }
 }
 
 /* ---------------- CHAOS ---------------- */
@@ -410,7 +437,7 @@ $('#tab-mitigations').addEventListener('click',async e=>{
     const problem=problemOf(r);
     if(problem){o.innerHTML=`<div class="err">${esc(problem)}</div>${r.threshold_contrast?`<div class="dim row-mt-md">Statute: ${esc(r.threshold_contrast.statute)} · <a href="${esc(r.threshold_contrast.statute_url)}" target="_blank" rel="noreferrer">text ↗</a></div>`:''}`;applyDataStyles(o);return;}
     const rc=r.research_contrast;
-    o.innerHTML=`<div class="card" data-style="background:var(--card2);border-color:rgba(251,113,133,.45)">
+    o.innerHTML=`<div class="card contrast-card">
       <div class="grow"><span class="chip bad">research only</span><span class="chip bad">prohibited in US employment testing</span><span class="dim">${esc(rc.statute)}</span></div>
       ${scoreLine('Research-only threshold contrast',r.before.certificate,rc.after.certificate)}
       ${scoreLine('Lawful mitigation actually achieved',r.before.certificate,r.after.certificate)}
@@ -553,7 +580,7 @@ $('#tab-upload').addEventListener('click',async e=>{
     $('#upout').innerHTML=problem?`<div class="err">${esc(problem)}</div>${r.available_columns?`<div class="dim" data-style="margin-top:6px">Available columns: ${r.available_columns.map(esc).join(', ')}</div>`:''}`:
       `<div class="chip ${r.published?'ok':'warn'}">${r.published?'Published to the shared audit history':'Audited, not published'}</div>
        <div data-style="margin-top:7px"><b>${esc(r.audit_name)}</b><br><span class="dim">${r.audit_id?`Audit ID: ${esc(r.audit_id)} · `:''}attributes: ${r.attributes_found.map(esc).join(', ')} · ground truth: ${r.has_ground_truth?'yes':'no (equal-opportunity will be n/a)'} · ${esc(r.rows)} rows</span></div>
-       <div class="dim" data-style="margin-top:5px">${esc(r.publishing_note||'')}</div>${r.audit_access_token?`<div class="dim audit-token-note" data-style="margin-top:5px">Audit access token (shown once — save it to re-open this audit): <code>${esc(r.audit_access_token)}</code></div>`:''}${warns}
+       <div class="dim" data-style="margin-top:5px">${esc(r.publishing_note||'')}</div>${r.audit_access_token?`<div class="dim audit-token-note" data-style="margin-top:5px">Audit access token (shown once; save it to re-open this audit): <code>${esc(r.audit_access_token)}</code></div>`:''}${warns}
        <div data-style="margin-top:12px"><button class="btn" id="viewup">View audit →</button>
        ${r.published?'<a class="btn ghost btn-link" href="/api/audit/export" download="chaoshire-audit.json">Download JSON report</a>':''}</div>`;
     applyDataStyles($('#upout'));
@@ -572,7 +599,19 @@ async function loadHistory(){
   const r=await jget('/api/audits');
   if(!r.audits){s.innerHTML=`<div class="card"><h3>Audit history</h3><div class="err">${esc(problemOf(r)||'Audit history is unavailable.')}</div></div>`;return;}
   if(!r.audits.length){s.innerHTML=`<div class="card"><h3>Audit history</h3><p class="dim">No saved audits yet. Upload a synthetic decision CSV to create the first record.</p></div>`;return;}
-  s.innerHTML=`<div class="card"><div class="history-head"><div><h3>Saved aggregate audits</h3><p class="dim">Raw applicant rows are never written to this history database.</p></div><button class="btn ghost" id="refreshhistory">Refresh</button></div>
+  let driftHTML='';
+  if(r.audits.length>=2){
+    try{
+      const d=await jget('/api/audits/drift');
+      if(d&&d.trend&&d.trend!=='insufficient_history'){
+        const badge=d.trend==='improving'?'<span class="chip ok">improving</span>':d.trend==='regressing'?'<span class="chip bad">regressing</span>':'<span class="chip info">stable</span>';
+        const alerts=Array.isArray(d.alerts)&&d.alerts.length?`<ul class="drift-alerts">${d.alerts.map(al=>`<li>${esc(al.message)}</li>`).join('')}</ul>`:'';
+        const driftOpen=d.trend==='regressing'?'<div class="drift-banner drift-warn">':'<div class="drift-banner">';
+        driftHTML=`${driftOpen}<div class="drift-head"><b>Longitudinal drift</b>${badge}<span class="dim">score Δ ${esc(d.certificate_delta>=0?'+':'')}${esc(d.certificate_delta)} across ${esc(d.count)} runs</span></div><div class="dim">Compares saved aggregate audits chronologically for fairness score regressions.</div>${alerts}</div>`;
+      }
+    }catch(_){}
+  }
+  s.innerHTML=`${driftHTML}<div class="card"><div class="history-head"><div><h3>Saved aggregate audits</h3><p class="dim">Raw applicant rows are never written to this history database.</p></div><button class="btn ghost" id="refreshhistory">Refresh</button></div>
    <div class="history-token-row"><div><label for="history-token">Audit access token (needed to view a saved audit unless this browser holds the operator key)</label><input id="history-token" type="password" autocomplete="off" placeholder="Token issued when the audit was uploaded"></div></div>
    <p class="dim row-mt-sm">${esc(r.access?.detail||'')}</p>
    <div class="history-overflow"><table><tr><th>Audit</th><th>Created</th><th>Rows</th><th>Attributes</th><th>Fairness risk score</th><th></th></tr>
@@ -632,7 +671,7 @@ $('#tab-compare').addEventListener('click',async e=>{
 });
 
 /* ---------------- FAIRNESS REVIEW ---------------- */
-$('#tab-agent').innerHTML='<div class="card"><h3>Fairness Review</h3><p class="dim">Open this tab to generate a transparent, evidence-linked review. Deterministic rules only: no AI agent or language model is involved.</p></div>';
+$('#tab-agent').innerHTML=agentIntro();
 async function loadAgent(){
   const s=$('#tab-agent');s.setAttribute('aria-busy','true');s.innerHTML='<div class="card"><p class="dim">Reviewing aggregate evidence and Chaos results…</p></div>';
   try{
@@ -642,13 +681,36 @@ async function loadAgent(){
     const severity=x=>x==='CRITICAL'?'bad':x==='HIGH'?'warn':'info';
     s.innerHTML=`<div class="card"><div class="agent-head"><div><div class="dim">${esc(r.agent.name)} · ${esc(r.agent.mode.replaceAll('_',' '))} · not an AI agent</div><h3>${esc(r.summary)}</h3><div class="dim">Review ${esc(r.review_id)}. Conclusions link directly to aggregate evidence.</div></div><span class="chip ${r.disposition==='MONITOR'?'ok':'bad'} chip-lg">${esc(r.disposition)}</span></div></div>
   <div class="kicker">Prioritized findings</div><div class="grid g2">${r.findings.map(f=>`<article class="card"><span class="chip ${severity(f.severity)}">${f.severity}</span><h3 class="agent-finding-title">${esc(f.title)}</h3><p class="dim">${esc(f.explanation)}</p><div class="agent-evidence"><b>Actual:</b> ${esc(JSON.stringify(f.actual))} · <b>Threshold:</b> ${esc(JSON.stringify(f.threshold))}</div><code class="dim">${esc(f.evidence_path)}</code></article>`).join('')||'<div class="card"><span class="chip ok">No policy findings</span></div>'}</div>
-  <div class="card card-mt"><h3>Human action plan</h3><ol class="agent-actions">${r.recommended_actions.map(a=>`<li class="agent-action">${esc(a)}</li>`).join('')}</ol><p class="dim agent-limits">${r.limitations.map(esc).join(' ')}</p></div>`;
+  <div class="card card-mt"><h3>Human action plan</h3><ol class="agent-actions">${r.recommended_actions.map(a=>`<li class="agent-action">${esc(a)}</li>`).join('')}</ol><p class="dim agent-limits">${r.limitations.map(esc).join(' ')}</p></div>
+  <div class="card card-mt"><h3>Grounded tool-calling investigation</h3><p class="dim">Runs read-only audit, Chaos, proxy-path, and lawful mitigation tools with RFC 6901 JSON-Pointer claim verification and SHA-256 audit logging. Defaults to deterministic planning with no external LLM call.</p><div class="inv-controls"><label for="inv-question">Investigation question</label><input id="inv-question" maxlength="400" value="Why did this model score as it did, and what lawful mitigations reduce proxy bias?"><button type="button" class="btn btn-mt" id="run-investigate">Run grounded investigation</button></div><div id="inv-out" class="row-mt" role="status"></div></div>`;
   }catch(e){
     s.innerHTML=`<div class="err">${esc(e?.message||'Fairness review is unavailable.')}</div>`;
   }finally{
     s.removeAttribute('aria-busy');
   }
 }
+$('#tab-agent').addEventListener('click',async e=>{
+  if(e.target.id!=='run-investigate')return;
+  const out=$('#inv-out'),qEl=$('#inv-question');
+  if(!out)return;
+  const question=(qEl?.value||'').trim()||'Why did this model score as it did, and what lawful mitigations reduce proxy bias?';
+  out.innerHTML='<p class="dim">Running read-only investigation tools and verifying citations…</p>';
+  const btn=e.target;btn.disabled=true;
+  try{
+    const r=await jpost('/api/agent/investigate',{model:MODEL,question,include_mitigation:true});
+    const problem=problemOf(r);
+    if(problem||!r?.grounding){out.innerHTML=`<div class="err">${esc(problem||'Investigation is unavailable.')}</div>`;return;}
+    const dispChip=r.disposition==='MONITOR'?'<span class="chip ok">MONITOR</span>':r.disposition==='REVIEW'?'<span class="chip warn">REVIEW</span>':`<span class="chip bad">${esc(r.disposition)}</span>`;
+    const claims=(r.grounding.verified_claims||[]).map(c=>`<div class="inv-claim"><div>${esc(c.statement)}</div><div class="inv-meta">${esc(c.tool_call_id)} · <code>${esc(c.evidence_path)}</code></div></div>`).join('');
+    const traceRows=(r.tool_trace||[]).map(t=>`<li>${esc(t.tool_call_id)} · ${esc(t.tool)} (${esc(t.duration_ms)} ms)</li>`).join('');
+    const eventRows=(r.audit_event_ids||[]).map(id=>`<li><code>${esc(id)}</code></li>`).join('');
+    out.innerHTML=`<div class="inv-summary">${dispChip}<span class="chip info">${esc(r.provider?.name||'deterministic')}</span><span class="chip ok">${esc(r.grounding.verified_count)} verified claims</span><span class="chip info">${esc((r.audit_event_ids||[]).length)} ledger events</span></div><div class="inv-claims">${claims||'<p class="dim">No verified claims returned.</p>'}</div><details class="row-mt"><summary>Tool trace (${esc((r.tool_trace||[]).length)} calls) &amp; audit ledger IDs</summary><ul class="inv-trace-list">${traceRows}</ul><div class="dim row-mt-sm">Audit ledger event IDs:</div><ul class="inv-trace-list">${eventRows}</ul></details>`;
+  }catch(err){
+    out.innerHTML=`<div class="err">${esc(err?.message||'Investigation is unavailable.')}</div>`;
+  }finally{
+    btn.disabled=false;
+  }
+});
 
 /* ---------------- GUIDED PORTFOLIO DEMO ---------------- */
 $('#tab-demo').innerHTML='<div class="card"><h3>Three-minute guided demo</h3><p class="dim">Open this tab to load the stable interview walkthrough.</p></div>';

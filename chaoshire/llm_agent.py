@@ -552,6 +552,6 @@ def investigate_model(
                 "LLM call; opt-in remote LLM mode requires operator-configured HTTPS credentials."
             ),
             "Every returned claim is programmatically checked against executed tool outputs.",
-            "Decision support only — not legal advice or proof of unlawful discrimination.",
+            "Decision support only: not legal advice or proof of unlawful discrimination.",
         ],
     }
