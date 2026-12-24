@@ -238,3 +238,80 @@ def evaluate_fairness_gate(
             "maximum_resilience_regression": maximum_resilience_regression,
         },
     }
+
+
+def evaluate_audit_drift(limit: int = 20, *, regression_threshold: int = 5) -> dict[str, Any]:
+    """Compare persisted aggregate audits chronologically to detect fairness drift."""
+    from .repository import list_audits
+
+    safe_limit = max(1, min(int(limit), 100))
+    runs = list(reversed(list_audits(safe_limit)))
+    if len(runs) < 2:
+        return {
+            "count": len(runs),
+            "trend": "insufficient_history",
+            "certificate_delta": 0,
+            "accept_rate_delta": 0.0,
+            "alerts": [],
+            "series": [
+                {
+                    "audit_id": row["audit_id"],
+                    "name": row["name"],
+                    "created_at": row["created_at"],
+                    "certificate_score": row["certificate"]["total"],
+                    "certificate_grade": row["certificate"]["grade"],
+                    "accept_rate": round(row["accepted"] / max(1, row["candidates"]), 4),
+                    "delta_from_previous": None,
+                }
+                for row in runs
+            ],
+        }
+
+    series: list[dict[str, Any]] = []
+    alerts: list[dict[str, Any]] = []
+    prev_score: int | None = None
+    for row in runs:
+        score = int(row["certificate"]["total"])
+        delta = None if prev_score is None else score - prev_score
+        series.append(
+            {
+                "audit_id": row["audit_id"],
+                "name": row["name"],
+                "created_at": row["created_at"],
+                "certificate_score": score,
+                "certificate_grade": row["certificate"]["grade"],
+                "accept_rate": round(row["accepted"] / max(1, row["candidates"]), 4),
+                "delta_from_previous": delta,
+            }
+        )
+        if delta is not None and delta <= -regression_threshold:
+            alerts.append(
+                {
+                    "audit_id": row["audit_id"],
+                    "name": row["name"],
+                    "drop_points": abs(delta),
+                    "message": (
+                        f"Fairness Risk Score dropped {abs(delta)} points "
+                        f"({prev_score} -> {score}) on '{row['name']}'."
+                    ),
+                }
+            )
+        prev_score = score
+
+    cert_delta = series[-1]["certificate_score"] - series[0]["certificate_score"]
+    accept_delta = round(series[-1]["accept_rate"] - series[0]["accept_rate"], 4)
+    if cert_delta >= regression_threshold:
+        trend = "improving"
+    elif cert_delta <= -regression_threshold:
+        trend = "regressing"
+    else:
+        trend = "stable"
+
+    return {
+        "count": len(series),
+        "trend": trend,
+        "certificate_delta": cert_delta,
+        "accept_rate_delta": accept_delta,
+        "alerts": alerts,
+        "series": series,
+    }

@@ -163,6 +163,18 @@ class AgentReviewRequest(BaseModel):
     include_chaos: bool = True
 
 
+class InvestigateRequest(BaseModel):
+    """Multi-step, citation-verified investigation over Eval and Knowledge Graph tools."""
+
+    model: str = Field(default="legacy", pattern="^(legacy|fair|trained)$")
+    question: str = Field(
+        default="Identify key fairness risks, proxy paths, and lawful mitigations.",
+        min_length=3,
+        max_length=500,
+    )
+    include_mitigation: bool = True
+
+
 class EvidenceVerifyRequest(BaseModel):
     bundle: dict
 

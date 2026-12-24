@@ -6,7 +6,7 @@
 
 > Netflix breaks its own servers to find weaknesses before customers do. ChaosHire applies the same idea to automated hiring decisions: stress the model safely before unfair behavior affects real candidates.
 
-> **Visual note:** the landing/dashboard screenshots under `docs/portfolio/assets/` were recaptured from the current source with `scripts/capture_portfolio.py` (TalentFit v4, six Chaos Lab experiments, 547 tests) and are current design captures; historical redesign before/after shots in the same folder remain historical.
+> **Visual note:** the landing/dashboard screenshots under `docs/portfolio/assets/` were recaptured from the current source with `scripts/capture_portfolio.py` (TalentFit v4, six Chaos Lab experiments, 552 tests) and are current design captures; historical redesign before/after shots in the same folder remain historical.
 
 ChaosHire is an open-source fairness-auditing prototype for hiring models. It combines
 group-fairness metrics with controlled counterfactual experiments, candidate-level
@@ -79,8 +79,18 @@ All results are synthetic only, not findings about real employers or applicants.
   only available as a refused-by-default research contrast
 - Pluggable decision-adapter contract — audit CSV outcomes without exposing model
   weights — plus named audit IDs, per-audit access tokens (with operator-only
-  deletion and token rotation), and SQLite/PostgreSQL aggregate history (with
-  optional PostgreSQL connection pooling)
+  deletion and token rotation), longitudinal drift tracking (`/api/audits/drift`),
+  and SQLite/PostgreSQL aggregate history (with optional PostgreSQL connection pooling)
+- **Immutable hash-chained audit ledger** (`GET /api/ops/audit-log`,
+  `POST /api/ops/audit-log/verify`) recording governance mutations and AI-agent
+  tool calls with SHA-256 `prev_hash` → `entry_hash` links and digest-only inputs
+- **Embedded Fairness Knowledge Graph** (`GET /api/graph`, `/api/graph/proxy-paths`,
+  `/api/graph/subgraph/{node_id}`) discovering multi-hop proxy paths across features,
+  protected attributes, chaos experiments, mitigations, and regulations (zero PII)
+- **Grounded tool-calling AI investigator** (`POST /api/agent/investigate`) over
+  read-only eval + GraphRAG tools with programmatic JSON-Pointer citation checks,
+  plus a **text-level counterfactual contract** (`chaoshire.text_chaos`) for LLM
+  résumé screeners
 - Model-version comparison and CI/CD fairness release gates over frozen synthetic
   baseline/stress populations, with bootstrap uncertainty, tail metrics, explicit
   accuracy/recall/FPR/four-fifths limits, Pareto and global-cutoff sensitivity reports;
@@ -145,7 +155,7 @@ python -m pytest -q
 
 GitHub Actions runs linting, type checking, the trained-model drift check, and the test
 suite on Python 3.11, 3.12, and 3.13, with a separate browser workflow. The **current source
-baseline**, measured locally, contains **547 tests with 94.8% package coverage**; the
+baseline**, measured locally, contains **552 tests with 94.0% package coverage**; the
 quality gate requires a 90% minimum and the tagged release may lag this revision.
 `chaoshire/build_info.py` is the single source of truth for every number this README
 quotes, and `scripts/check_build_info.py` re-derives the test and coverage figures from
