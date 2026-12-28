@@ -1,6 +1,6 @@
 -r requirements.txt
 pytest>=9.2.0,<10
-playwright>=1.63.0,<2
+playwright>=1.66.1,<2
 
 # Starlette TestClient prefers its maintained HTTPX2 transport.
 httpx2>=2.13.1,<3
